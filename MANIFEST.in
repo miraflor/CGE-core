@@ -10,13 +10,13 @@ include CODE_OF_CONDUCT.md
 include CONTRIBUTING.md
 include GOVERNANCE.md
 
-recursive-include cge_core/data *.csv
-recursive-include cge_core/models/camcge/data *.csv
+recursive-include cge_core/models *.csv
 recursive-include cge_core/experimental/spec/examples *.cge.md
 
 recursive-include docs *.yml *.md
-recursive-include tests *.py
-recursive-include validation *.py *.md
+recursive-include tests *.py *.txt
+recursive-include tools *.py
+recursive-include validation *.py *.md *.csv *.json *.txt *.inc *.patch
 
 prune docs/_build
 prune **/__pycache__

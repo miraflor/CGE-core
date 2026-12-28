@@ -36,13 +36,11 @@ scenario.set("tax", "AGR", 0.0)
 result = scenario.solve()
 ```
 
-The author learns **sets, calibration, variables, equations, closure, and shockability**. Classes, inheritance, factories, decorators, and engine state are framework concerns, not modelling prerequisites.
+The author writes **sets, calibration, variables, equations, closure, and what a scenario may change**. The objects returned are the same `Equilibrium`, `Scenario` and `Result` as for the bundled models.
 
 See `examples/custom_python_model/model.py` for a complete tiny equilibrium.
 
 
 ## Shockability declaration
 
-`shockable` is optional. If it is omitted, the adapter remains open for model-author experimentation (subject to immutable-parameter and benchmark-only protections). If it is declared, it is an allow-list. In particular, `shockable = set()` intentionally means that **nothing is shockable**.
-
-For temporary datasets created by `StandardCGE.from_sam()`, the returned economy also supports `close()` and the context-manager protocol when you want deterministic cleanup.
+`shockable` is optional. If it is omitted, a scenario may change every variable and every parameter that Pyomo allows to change (`mutable=True`), except the names listed in `benchmark_only`. If it is declared, it is an allow-list. In particular, `shockable = set()` intentionally means that **nothing is shockable**.

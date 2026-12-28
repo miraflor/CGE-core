@@ -1,38 +1,30 @@
-# -*- coding: utf-8 -*-
-"""Replicate the published 1987 CAMCGE base solution through CGE-Core."""
-from __future__ import annotations
+"""Solve the Cameroon model and compare it with the solution published in 1987.
 
+    python validation/cam/replicate_base.py [--solver NAME]
+
+The script can be run from a copy of the source repository without installing
+CGE-Core: it adds the repository to Python's search path itself.
+"""
 import argparse
-import logging
 import sys
 from pathlib import Path
 
 from pyomo.environ import value
 
-# This script is meant to be run directly from a source checkout, as
-# `python validation/cam/replicate_base.py`, so the replication evidence can be
-# regenerated without installing anything first.  Run that way, Python does not
-# know where the repository root is, so it is added below.
-#
-# The project forbids this same adjustment inside the notebooks, and rightly so:
-# a notebook opened from a link has no checkout to point at, and doing it there
-# produced exactly the confusing failures the rule was written to prevent.  A
-# checked-out script is the case where it is the correct thing to do.
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = REPO_ROOT / "cge_core" / "models" / "camcge" / "data"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from cge_core._pycge import PyCGE  # noqa: E402
-from cge_core.models.camcge.model import CamModelDef  # noqa: E402
+from cge_core import CamCGE  # noqa: E402
+from cge_core.pyomo_tools import degrees_of_freedom  # noqa: E402
 
-I = [
+SECTORS = [
     "ag-subsist", "ag-exp+ind", "sylvicult", "ind-alim", "biens-cons",
     "biens-int", "cim-int", "biens-cap", "construct", "services",
     "publiques",
 ]
-IT = [sector for sector in I if sector not in ("construct", "publiques")]
-LC = ["rural", "urban-unsk", "urban-skil"]
+TRADED_SECTORS = [sector for sector in SECTORS if sector not in ("construct", "publiques")]
+LABOUR_CATEGORIES = ["rural", "urban-unsk", "urban-skil"]
 
 # Published 1987 solution-report levels (paper appendix, pp. 16-31).
 PUB = {
@@ -57,32 +49,39 @@ PUB = {
     "idv": [6.7117, 0, 0, 0, 0, 0, 0, 113.3331, 138.0984, 0, 0],
 }
 LEVEL_GROUPS = (
-    ("x", I), ("xd", I), ("xxd", I), ("e", IT), ("mq", IT),
-    ("pva", I), ("wa", LC), ("cd", I), ("intm", I), ("idv", I),
+    ("x", SECTORS), ("xd", SECTORS), ("xxd", SECTORS),
+    ("e", TRADED_SECTORS), ("mq", TRADED_SECTORS),
+    ("pva", SECTORS), ("wa", LABOUR_CATEGORIES),
+    ("cd", SECTORS), ("intm", SECTORS), ("idv", SECTORS),
 )
 PUBLISHED_LEVEL_COUNT = sum(len(index) for _, index in LEVEL_GROUPS)
 
 
-def _levels(instance, variable_name, index):
-    variable = getattr(instance, variable_name)
+def _levels(model, variable_name, index):
+    variable = getattr(model, variable_name)
     return [value(variable[item]) for item in index]
 
 
-def build_base(solver="cyipopt"):
-    """Build, close, and solve the CAMCGE base model with CGE-Core."""
-    cge = PyCGE(CamModelDef())
-    cge.model_data(DATA_DIR)
-    cge.model_instance("mps", None)  # savings-driven closure: fix mps
-    dof_before = cge.degrees_of_freedom(cge.base)
-    cge.model_drop_redundant("caeq")
-    dof_after = cge.degrees_of_freedom(cge.base)
-    cge.model_calibrate(solver)
-    return cge, dof_before, dof_after
+def build_base(solver=None):
+    """Solve the base model.
+
+    Returns the solved benchmark and the degrees of freedom of the model
+    before and after its current account equation is dropped.  With the
+    saving rate fixed the model has one equation too many (Walras' law), so
+    the two numbers must be -1 and 0.
+    """
+    economy = CamCGE.example(solver=solver)
+    model = economy.build()
+    model.mps.fix()
+    dof_before = degrees_of_freedom(model)
+    model.caeq.deactivate()
+    dof_after = degrees_of_freedom(model)
+    return economy.solve(), dof_before, dof_after
 
 
-def base_metrics(cge, dof_before, dof_after):
-    """Return structured comparison metrics for a calibrated base model."""
-    base = cge.base
+def base_metrics(benchmark, dof_before, dof_after):
+    """Return the measures that compare a solved benchmark with the published solution."""
+    base = benchmark.raw
     mismatches = []
     worst = 0.0
     for name, index in LEVEL_GROUPS:
@@ -106,10 +105,10 @@ def base_metrics(cge, dof_before, dof_after):
         "published_level_count": PUBLISHED_LEVEL_COUNT,
         "worst_level_difference": worst,
         "mismatches": mismatches,
-        "pd_min": min(_levels(base, "pd", I)),
-        "pd_max": max(_levels(base, "pd", I)),
-        "pwe_min": min(_levels(base, "pwe", IT)),
-        "pwe_max": max(_levels(base, "pwe", IT)),
+        "pd_min": min(_levels(base, "pd", SECTORS)),
+        "pd_max": max(_levels(base, "pd", SECTORS)),
+        "pwe_min": min(_levels(base, "pwe", TRADED_SECTORS)),
+        "pwe_max": max(_levels(base, "pwe", TRADED_SECTORS)),
         "current_account_gap": current_account_gap,
     }
 
@@ -163,24 +162,20 @@ def print_metrics(metrics):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--solver",
-        default="cyipopt",
-        help="Pyomo solver name (default: cyipopt; ipopt is also supported)",
+        "--solver", default=None,
+        help="Pyomo solver name (default: the solver CGE-Core chooses)",
     )
     args = parser.parse_args(argv)
 
-    logging.disable(logging.CRITICAL)
-    cge, dof_before, dof_after = build_base(args.solver)
-    metrics = base_metrics(cge, dof_before, dof_after)
+    benchmark, dof_before, dof_after = build_base(args.solver)
+    metrics = base_metrics(benchmark, dof_before, dof_after)
     print_metrics(metrics)
     validate_base(metrics)
 
-    # The added cd guard must remain non-binding.
-    assert all(
-        value(cge.base.cd[i]) > 0.02
-        for i in I
-        if value(cge.base.cles[i]) > 0
-    )
+    # Consumption has a lower bound that the published model does not have.
+    # It must not be what determines any consumption level.
+    model = benchmark.raw
+    assert all(value(model.cd[i]) > 0.02 for i in SECTORS if value(model.cles[i]) > 0)
 
 
 if __name__ == "__main__":

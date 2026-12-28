@@ -7,8 +7,8 @@ CANONICAL = [
     "01_first_cge.ipynb", "02_policy_experiments.ipynb", "03_your_own_sam.ipynb",
     "04_camcge.ipynb", "05_ifpri.ipynb", "06_build_a_model.ipynb", "90_internals.ipynb",
 ]
-WHEEL_URL = "https://github.com/miraflor/CGE-core/releases/download/v0.8.0/cge_core-0.8.0-py3-none-any.whl"
-SOURCE_ARCHIVE = "archive/refs/tags/v0.8.0.zip"
+WHEEL_URL = "https://github.com/miraflor/CGE-core/releases/download/v0.9.0/cge_core-0.9.0-py3-none-any.whl"
+SOURCE_ARCHIVE = "archive/refs/tags/v0.9.0.zip"
 FORBIDDEN = [
     "git clone", "git fetch", "git reset --hard", "CGE_CORE_REF", "sys.path.insert",
     "os.chdir(", 'os.environ["PATH"]', "amplpy.modules", "subprocess.run",

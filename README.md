@@ -3,7 +3,7 @@
 [![tests](https://github.com/miraflor/CGE-core/actions/workflows/tests.yml/badge.svg)](https://github.com/miraflor/CGE-core/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/miraflor/CGE-core/blob/v0.8.0/notebooks/01_first_cge.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/miraflor/CGE-core/blob/v0.9.0/notebooks/01_first_cge.ipynb)
 
 **CGE-Core is an open-source, Pyomo-based framework for computable general
 equilibrium (CGE) modelling in Python, built for policy simulation, teaching,
@@ -91,17 +91,17 @@ The ordinary workflow stays at the modelling level:
 5. solve the counterfactual;
 6. compare it with the benchmark.
 
-Advanced users can still choose a solver explicitly, inspect Pyomo objects,
-work with lower-level APIs, or build custom models.
+Advanced users can still choose a solver explicitly, inspect the Pyomo model
+of any benchmark, scenario or result through `.raw`, or build custom models.
 
 ---
 
 ## Install
 
-Install the v0.8.0 release wheel:
+For the v0.9.0 release, install its wheel once published:
 
 ```bash
-pip install "https://github.com/miraflor/CGE-core/releases/download/v0.8.0/cge_core-0.8.0-py3-none-any.whl"
+pip install "https://github.com/miraflor/CGE-core/releases/download/v0.9.0/cge_core-0.9.0-py3-none-any.whl"
 ```
 
 Then:
@@ -238,6 +238,10 @@ economy = StandardCGE.from_sam(
 )
 ```
 
+The price of one factor is fixed at 1 as the numeraire. By default this is the
+factor labelled `LAB`; for a SAM without that label, add for example
+`numeraire="WORK"`.
+
 A balanced SAM is necessary but not sufficient for a particular CGE
 specification. The data must also satisfy the institutional structure,
 nonzero-flow requirements, and calibration assumptions of the selected model.
@@ -301,25 +305,73 @@ from cge_core import IFPRICGE
 
 base = IFPRICGE.synthetic().solve()
 
-reform = base.scenario("TARCUT1").solve()
+reform = base.experiment("TARCUT1").solve()
 reform.compare(base)
 ```
 
-The IFPRI implementation retains its own dataset schema, algebraic calibration,
-macro closures, factor-market treatment, scenario construction, nonlinear
-solve path, reporting, and validation machinery.
+The IFPRI model has its own data format, calibration, macro closures and
+recorded experiments (`TARCUT1`, `TARCUT2`, `FSAVINCR`, `PWMINCR`, `DEVAL`).
+It is solved, changed and compared through the same workflow as the other
+models.
 
 The public package contains an independently authored, redistributable
 synthetic IFPRI-format economy for tests, tutorials, and continuous
-integration. It is **not** the official IFPRI benchmark dataset. Official-source
-replication remains a separate path for users who possess the required
-external material.
+integration. It is **not** the official IFPRI benchmark dataset. Replication of
+the official results needs the official data file, which is not part of the
+package: `IFPRICGE.from_official_source(folder)` reads your own copy.
 
 See:
 
 - [`docs/IFPRI.md`](docs/IFPRI.md)
 - [`docs/ifpri_cleanroom.md`](docs/ifpri_cleanroom.md)
 - [`docs/validation.md`](docs/validation.md)
+
+---
+
+## Reading the code
+
+Each model is a folder under `cge_core/models/`. Three files hold the model:
+
+| File | Content |
+|---|---|
+| `equations.py` | one function per equation, named as in the published source |
+| `calibration.py` | one function per calibrated parameter |
+| `model.py` | every set, parameter, variable and equation declared on one line with its meaning; the closure |
+
+The IFPRI folder has further files for its data format, its closure and its
+recorded experiments.
+
+An equation reads like its published form, and its documentation states the
+mathematics and the meaning of every symbol. This one is from
+`cge_core/models/simple/equations.py`:
+
+```python
+def eqF(m, h, i):
+    r"""Demand of sector i for factor h.
+
+    A profit-maximising sector hires each factor until the payment to it is
+    the share beta of the value of output.
+
+    A sector that uses none of the factor in the base year has no equation:
+    ``model.py`` holds that input at zero.
+
+    .. math::
+        F_{h,i} = \frac{\beta_{h,i} \, p^z_i \, Z_i}{p^f_h}
+
+    where::
+
+        F     input of factor h in sector i
+        beta  cost share of factor h in sector i
+        pz    supply price of good i
+        Z     output of good i
+        pf    price of factor h
+    """
+    if m.F[h, i].fixed:
+        return Constraint.Skip        # absent from the base year: held at zero
+    return m.F[h, i] == m.beta[h, i] * m.pz[i] * m.Z[i] / m.pf[h]
+```
+
+The workflow that all models share is one file, `cge_core/workflow.py`.
 
 ---
 
@@ -330,12 +382,12 @@ See:
 - **[Notebook course](https://miraflor.github.io/CGE-core/tutorials/colab-notebooks.html)** —
   progress from a first solve to SAMs, CAMCGE, IFPRI, model authoring, and
   internals.
-- **[Open the first notebook in Colab](https://colab.research.google.com/github/miraflor/CGE-core/blob/v0.8.0/notebooks/01_first_cge.ipynb)**.
+- **[Open the first notebook in Colab](https://colab.research.google.com/github/miraflor/CGE-core/blob/v0.9.0/notebooks/01_first_cge.ipynb)**.
 - **[Documentation](https://miraflor.github.io/CGE-core/)** —
   theory, models, tutorials, validation, API reference, and developer
   documentation.
 
-The canonical v0.8.0 notebook sequence is:
+The canonical v0.9.0 notebook sequence is:
 
 | # | Notebook | Purpose |
 |---:|---|---|
@@ -345,7 +397,7 @@ The canonical v0.8.0 notebook sequence is:
 | 04 | [`04_camcge.ipynb`](notebooks/04_camcge.ipynb) | Reproduce a published CGE model |
 | 05 | [`05_ifpri.ipynb`](notebooks/05_ifpri.ipynb) | IFPRI synthetic public path and clean-room boundary |
 | 06 | [`06_build_a_model.ipynb`](notebooks/06_build_a_model.ipynb) | Functional Python and experimental `.cge.md` authoring |
-| 90 | [`90_internals.ipynb`](notebooks/90_internals.ipynb) | Pyomo and lower-level CGE-Core internals |
+| 90 | [`90_internals.ipynb`](notebooks/90_internals.ipynb) | Inside a model: Pyomo components, equations, closure |
 
 ---
 
@@ -414,7 +466,7 @@ The project-level BibTeX form is:
   author  = {{CGE-Core contributors}},
   title   = {{CGE-Core}: a practitioner-first computable general equilibrium toolkit},
   year    = {2026},
-  version = {0.8.0},
+  version = {0.9.0},
   url     = {https://github.com/miraflor/CGE-core}
 }
 ```
@@ -433,9 +485,6 @@ For example:
 ## Maintainer
 
 **James Matthew Miraflor**
-**X1**
-**X2**
-
 
 Maintenance includes release coordination, integration, review, testing,
 documentation, and project stewardship. Maintainer status is not presented as a
@@ -461,3 +510,5 @@ See:
 - [`LICENSE`](LICENSE)
 - [`LICENSE_NIST.txt`](LICENSE_NIST.txt)
 - [`CITATION.cff`](CITATION.cff)
+
+Migration from v0.8: see [the v0.9 migration guide](docs/migration-v0.9.md).

@@ -1,10 +1,7 @@
-"""Bundled CGE model families."""
-from .camcge import CamCGE, CamModelDef
+"""The bundled CGE models."""
+from .camcge import CamCGE
 from .ifpri import IFPRICGE
-from .simple import SimpleCGE, SplCGE, SplModelDef
-from .standard import StandardCGE, StdCGE, StdModelDef
+from .simple import SimpleCGE
+from .standard import StandardCGE
 
-__all__ = [
-    "SimpleCGE", "StandardCGE", "CamCGE", "IFPRICGE",
-    "SplCGE", "StdCGE", "SplModelDef", "StdModelDef", "CamModelDef",
-]
+__all__ = ["CamCGE", "IFPRICGE", "SimpleCGE", "StandardCGE"]

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Interactive CGE-Core v0.8 Control Room for understanding models, data, closure, policy shocks, runnable code, and outputs.">
-  <title>CGE-Core 0.8 Control Room</title>
+  <meta name="description" content="Interactive CGE-Core v0.9 Control Room for understanding models, data, closure, policy shocks, runnable code, and outputs.">
+  <title>CGE-Core 0.9 Control Room</title>
   <script>
     (() => {
       try {
@@ -22,13 +22,17 @@
       } catch (_) {}
     })();
   </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141d19'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23e8ece7' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%231b9a69'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#modelStep">Skip to step 1</a>
+
   <header class="site-header">
     <div class="shell header-row">
-      <div>
-        <div class="kicker">CGE-Core 0.8.0 · interactive policy simulation</div>
+      <div class="header-copy">
+        <div class="kicker">CGE-Core 0.9.0 · interactive policy simulation</div>
         <h1>Control Room</h1>
         <p class="hero-copy">
           Read the economy, choose the data, understand the closure, build a policy
@@ -36,107 +40,125 @@
         </p>
       </div>
       <div class="header-actions">
-        <a class="button ghost" href="../index.html">← Docs</a>
-        <a class="button ghost" href="https://colab.research.google.com/github/miraflor/CGE-core/blob/v0.8.0/notebooks/01_first_cge.ipynb" target="_blank" rel="noopener">Colab ↗</a>
-        <a class="button ghost" href="https://github.com/miraflor/CGE-core" target="_blank" rel="noopener">GitHub ↗</a>
-        <select id="themeSelect" class="select compact" aria-label="Theme">
-          <option value="light">☀ Light</option>
-          <option value="dark">☾ Dark</option>
-          <option value="system">System</option>
-        </select>
+        <a class="button ghost" href="../index.html"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4"/></svg>Docs</a>
+        <a class="button ghost" href="https://colab.research.google.com/github/miraflor/CGE-core/blob/v0.9.0/notebooks/01_first_cge.ipynb" target="_blank" rel="noopener">Colab<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
+        <a class="button ghost" href="https://github.com/miraflor/CGE-core" target="_blank" rel="noopener">GitHub<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
+        <div id="themeSelect" class="theme-switch" role="radiogroup" aria-label="Theme">
+          <button type="button" role="radio" aria-checked="true" data-theme-value="light"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/></svg>Light</button>
+          <button type="button" role="radio" aria-checked="false" data-theme-value="dark"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>Dark</button>
+          <button type="button" role="radio" aria-checked="false" data-theme-value="system"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.2"/><path d="M6 13.4h4M8 11v2.4"/></svg>System</button>
+        </div>
       </div>
     </div>
   </header>
 
   <main class="shell">
     <nav class="progress-rail" aria-label="Control Room steps">
-      <a href="#modelStep"><span>1</span>Model</a>
-      <a href="#walkthroughStep"><span>2</span>Read it</a>
-      <a href="#economyStep"><span>3</span>Economy & data</a>
-      <a href="#closureStep"><span>4</span>Closure</a>
-      <a href="#scenarioStep"><span>5</span>Scenario</a>
-      <a href="#scriptStep"><span>6</span>Run</a>
+      <div class="rail-inner">
+        <a href="#modelStep"><span class="rail-num">1</span><span class="rail-text"><span class="rail-name">Model</span><span class="rail-value" id="railValue0"></span></span></a>
+        <a href="#walkthroughStep"><span class="rail-num">2</span><span class="rail-text"><span class="rail-name">Read it</span><span class="rail-value" id="railValue1"></span></span></a>
+        <a href="#economyStep"><span class="rail-num">3</span><span class="rail-text"><span class="rail-name">Economy &amp; data</span><span class="rail-value" id="railValue2"></span></span></a>
+        <a href="#closureStep"><span class="rail-num">4</span><span class="rail-text"><span class="rail-name">Closure</span><span class="rail-value" id="railValue3"></span></span></a>
+        <a href="#scenarioStep"><span class="rail-num">5</span><span class="rail-text"><span class="rail-name">Scenario</span><span class="rail-value" id="railValue4"></span></span></a>
+        <a href="#scriptStep"><span class="rail-num">6</span><span class="rail-text"><span class="rail-name">Run</span><span class="rail-value" id="railValue5"></span></span></a>
+        <div class="rail-track" aria-hidden="true"><div id="railFill" class="rail-fill"></div></div>
+      </div>
     </nav>
 
     <section id="modelStep" class="section">
       <div class="section-heading">
-        <div>
-          <div class="step-label">Step 1</div>
+        <div class="step-label">Step <b>1</b></div>
+        <div class="heading-copy">
           <h2>Choose the model</h2>
           <p>Each model keeps its own economics. The Control Room only exposes controls that belong to the selected model.</p>
         </div>
       </div>
       <div id="modelCards" class="model-grid"></div>
-      <div class="model-overview card">
+      <div class="model-overview panel">
+        <div id="modelBadge" class="model-badge legend"></div>
         <div class="overview-copy">
-          <div id="modelBadge" class="model-badge"></div>
           <h3 id="modelTitle"></h3>
           <p id="modelDescription"></p>
-          <div id="modelPolicyUse" class="policy-use"></div>
           <div id="modelFacts" class="fact-row"></div>
         </div>
         <div id="economyPicture" class="economy-picture" aria-label="Visual model diagram"></div>
+        <div id="modelPolicyUse" class="policy-use"></div>
       </div>
     </section>
 
     <section id="walkthroughStep" class="section story-section">
       <div class="section-heading">
-        <div>
-          <div class="step-label">Step 2</div>
+        <div class="step-label">Step <b>2</b></div>
+        <div class="heading-copy">
           <h2>Read the model before changing it</h2>
           <p id="walkthroughIntro"></p>
         </div>
         <div class="status-pill ok">Economic guide</div>
       </div>
-      <div class="story-grid">
-        <aside class="story-rail card">
-          <div class="mini-label">Reading order</div>
-          <div id="storyNav" class="story-nav"></div>
-        </aside>
-        <div class="story-main">
-          <section class="card panel story-panel" id="notationPanel">
-            <div class="mini-label">Notation first</div>
-            <h3>How to read the symbols</h3>
-            <div id="notationPrimer" class="notation-grid"></div>
-          </section>
-          <section class="card panel story-panel" id="glossaryPanel">
-            <div class="mini-label">Variables and parameters</div>
-            <h3 id="variableGlossaryTitle">What the symbols mean</h3>
-            <p class="help" id="variableGlossaryIntro"></p>
-            <div id="variableGlossary" class="variable-glossary"></div>
-          </section>
-          <section class="card panel story-panel" id="storyPanel">
-            <div class="mini-label">Follow the adjustment</div>
-            <h3 id="flowStoryTitle">The economic story</h3>
+      <div class="story-rail">
+        <div class="mini-label">Reading order</div>
+        <div id="storyNav" class="story-nav"></div>
+      </div>
+      <div class="story-main">
+        <section class="panel story-panel" id="notationPanel">
+          <div class="mini-label legend">Notation first</div>
+          <h3>How to read the symbols</h3>
+          <div id="notationPrimer" class="notation-grid"></div>
+        </section>
+        <section class="panel story-panel" id="glossaryPanel">
+          <div class="mini-label legend">Variables and parameters</div>
+          <div class="panel-title-row top">
+            <div>
+              <h3 id="variableGlossaryTitle">What the symbols mean</h3>
+              <p class="help" id="variableGlossaryIntro"></p>
+            </div>
+            <div class="glossary-tools">
+              <label for="glossaryFilter">Filter symbols</label>
+              <input id="glossaryFilter" class="text-input" type="search" placeholder="Type a symbol or a word" autocomplete="off" spellcheck="false">
+              <span id="glossaryCount" class="help" aria-live="polite"></span>
+            </div>
+          </div>
+          <div id="variableGlossary" class="variable-glossary"></div>
+          <p id="glossaryEmpty" class="help" hidden>No symbol matches this filter.</p>
+        </section>
+        <section class="panel story-panel" id="storyPanel">
+          <div class="mini-label legend">Follow the adjustment</div>
+          <h3 id="flowStoryTitle">The economic story</h3>
+          <div class="story-scrolly">
             <div id="flowStory" class="flow-story"></div>
-          </section>
-        </div>
+            <div id="storyStage" class="story-stage">
+              <div id="storyPicture" class="economy-picture" aria-hidden="true"></div>
+              <div class="stage-foot">
+                <span id="storyCounter" class="stage-counter"></span>
+                <div id="storyDots" class="story-dots" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 
     <section id="economyStep" class="section">
       <div class="section-heading">
-        <div>
-          <div class="step-label">Step 3</div>
+        <div class="step-label">Step <b>3</b></div>
+        <div class="heading-copy">
           <h2>Set up the economy and data</h2>
           <p id="economyIntro"></p>
         </div>
         <div id="economyStatus" class="status-pill"></div>
       </div>
       <div class="two-col">
-        <div class="card panel">
+        <div class="panel">
+          <div class="mini-label legend">Scenario target labels</div>
           <div class="panel-title-row">
-            <div>
-              <div class="mini-label">Scenario target labels</div>
-              <h3 id="labelsTitle">Economy structure</h3>
-            </div>
+            <h3 id="labelsTitle">Economy structure</h3>
             <button id="resetLabelsBtn" class="button small ghost" type="button">Reset examples</button>
           </div>
           <div id="labelManagers" class="label-managers"></div>
           <p id="labelsNote" class="help"></p>
         </div>
-        <div class="card panel">
-          <div class="mini-label">Data source</div>
+        <div class="panel">
+          <div class="mini-label legend">Data source</div>
           <h3>Where should the benchmark come from?</h3>
           <div id="dataSourcePanel"></div>
         </div>
@@ -145,40 +167,38 @@
 
     <section id="closureStep" class="section">
       <div class="section-heading">
-        <div>
-          <div class="step-label">Step 4</div>
+        <div class="step-label">Step <b>4</b></div>
+        <div class="heading-copy">
           <h2>Understand the closure</h2>
           <p id="closureIntro"></p>
         </div>
         <div id="closureStatus" class="status-pill ok"></div>
       </div>
-      <div id="closurePanel" class="card panel"></div>
-      <div id="preflightPanel" class="card panel preflight-panel" aria-live="polite"></div>
+      <div id="closurePanel" class="panel"></div>
+      <div id="preflightPanel" class="panel preflight-panel" aria-live="polite"></div>
     </section>
 
     <section id="scenarioStep" class="section">
       <div class="section-heading">
-        <div>
-          <div class="step-label">Step 5</div>
+        <div class="step-label">Step <b>5</b></div>
+        <div class="heading-copy">
           <h2 id="scenarioHeading">Build the counterfactual</h2>
           <p id="scenarioIntro"></p>
         </div>
         <div id="scenarioStatus" class="status-pill"></div>
       </div>
       <div class="scenario-layout">
-        <div class="card panel">
-          <div class="mini-label">Available controls</div>
+        <div class="panel">
+          <div class="mini-label legend">Available controls</div>
           <h3 id="controlHeading">What do you want to change?</h3>
           <div id="quickActions" class="quick-actions"></div>
           <div id="controlCards" class="control-grid"></div>
           <div id="controlEditor" class="control-editor hidden"></div>
         </div>
-        <aside class="card panel scenario-stack-panel">
+        <aside class="panel scenario-stack-panel">
+          <div class="mini-label legend">Scenario stack</div>
           <div class="panel-title-row">
-            <div>
-              <div class="mini-label">Scenario stack</div>
-              <h3 id="stackTitle">Planned changes</h3>
-            </div>
+            <h3 id="stackTitle">Planned changes</h3>
             <button id="clearStackBtn" class="button small ghost" type="button">Clear</button>
           </div>
           <div id="scenarioStack"></div>
@@ -189,33 +209,33 @@
 
     <section id="scriptStep" class="section">
       <div class="section-heading">
-        <div>
-          <div class="step-label">Step 6</div>
+        <div class="step-label">Step <b>6</b></div>
+        <div class="heading-copy">
           <h2>Run the experiment</h2>
           <p>Your model, data choice, closure, and policy scenario are now a reproducible CGE-Core experiment. Copy the Python, download it, or carry the complete experiment into a Colab-ready notebook.</p>
         </div>
         <div id="readyStatus" class="status-pill"></div>
       </div>
       <div class="script-layout">
-        <div class="card code-card">
+        <div class="code-card">
           <div class="code-toolbar">
-            <div>
+            <div class="code-title">
               <div class="mini-label">scenario.py</div>
               <strong id="scriptCaption">Generated from the controls above</strong>
-              <div id="colabHandoffStatus" class="help">The notebook handoff keeps the v0.8.0 install cell and this generated experiment together.</div>
             </div>
             <div class="toolbar-buttons">
               <button id="copyCodeBtn" class="button small ghost" type="button">Copy</button>
               <button id="downloadPyBtn" class="button small ghost" type="button">Download .py</button>
               <button id="downloadNotebookBtn" class="button small ghost" type="button">Download .ipynb</button>
-              <button id="openColabBtn" class="button small primary" type="button">Open Colab ↗</button>
+              <button id="openColabBtn" class="button small primary" type="button">Open Colab<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></button>
               <button id="downloadJsonBtn" class="button small ghost" type="button">Export JSON</button>
             </div>
+            <div id="colabHandoffStatus" class="help" aria-live="polite">The notebook handoff keeps the v0.9.0 install cell and this generated experiment together.</div>
           </div>
-          <pre id="codePreview"><code></code></pre>
+          <pre id="codePreview" tabindex="0" aria-label="Generated scenario.py"><code></code></pre>
         </div>
-        <aside class="card panel run-card">
-          <div class="mini-label">Run it</div>
+        <aside class="panel run-card">
+          <div class="mini-label legend">Run it</div>
           <h3>Run locally or continue in Colab</h3>
           <div id="runInstructions"></div>
           <div class="divider"></div>
@@ -226,34 +246,34 @@
     </section>
 
     <section class="section">
-      <div class="card panel">
-        <div class="mini-label">Model output map</div>
+      <div class="panel">
+        <div class="mini-label legend">Model output map</div>
         <h3>What should you inspect after the solve?</h3>
         <div id="outputsGrid" class="outputs-grid"></div>
       </div>
     </section>
 
     <section class="section references-section">
-      <div class="card panel">
-        <div class="mini-label">References & model lineage</div>
+      <div class="panel">
+        <div class="mini-label legend">References &amp; model lineage</div>
         <h3>Where these model structures come from</h3>
         <div class="references-grid">
           <article class="reference-card">
             <div class="reference-tag">Simple + Standard CGE</div>
-            <strong>Hosoe, Gasawa & Hashimoto (2010)</strong>
+            <strong>Hosoe, Gasawa &amp; Hashimoto (2010)</strong>
             <p><em>Textbook of Computable General Equilibrium Modelling: Programming and Simulations.</em> The teaching models follow the corresponding GAMS formulations.</p>
           </article>
           <article class="reference-card">
             <div class="reference-tag">IFPRI Standard</div>
-            <strong>Löfgren, Harris & Robinson (2002)</strong>
+            <strong>Löfgren, Harris &amp; Robinson (2002)</strong>
             <p><em>A Standard Computable General Equilibrium (CGE) Model in GAMS.</em> Microcomputers in Policy Research 5, IFPRI.</p>
-            <a href="https://cgspace.cgiar.org/items/747efff3-568c-43df-9693-ae62a0d2ddd0" target="_blank" rel="noopener">Reference ↗</a>
+            <a href="https://cgspace.cgiar.org/items/747efff3-568c-43df-9693-ae62a0d2ddd0" target="_blank" rel="noopener">Reference<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
           </article>
           <article class="reference-card">
             <div class="reference-tag">CAMCGE</div>
-            <strong>Condon, Dahl & Devarajan (1987)</strong>
+            <strong>Condon, Dahl &amp; Devarajan (1987)</strong>
             <p><em>Implementing a Computable General Equilibrium Model on GAMS: The Cameroon Model.</em></p>
-            <a href="https://documents1.worldbank.org/curated/en/867181468236660050/pdf/DRD2900Box3773000the0Cameroon0model.pdf" target="_blank" rel="noopener">Paper ↗</a>
+            <a href="https://documents1.worldbank.org/curated/en/867181468236660050/pdf/DRD2900Box3773000the0Cameroon0model.pdf" target="_blank" rel="noopener">Paper<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
           </article>
         </div>
       </div>
@@ -261,8 +281,11 @@
   </main>
 
   <footer class="shell footer">
-    CGE-Core 0.8.0 Control Room · static GitHub Pages interface · explains and generates code; equilibrium solves run in Python/Colab.
+    CGE-Core 0.9.0 Control Room · static GitHub Pages interface · explains and generates code; equilibrium solves run in Python/Colab.
   </footer>
+
+  <div id="symbolTip" class="symbol-tip" role="tooltip" hidden></div>
+
   <script src="assets/app.js"></script>
   <script src="assets/colab.js"></script>
 </body>

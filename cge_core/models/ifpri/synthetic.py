@@ -1,15 +1,18 @@
-# -*- coding: utf-8 -*-
-"""Independently authored redistributable IFPRI-format demonstration economy.
+"""The example economy of the IFPRI model that is part of CGE-Core.
 
-This is not copied or derived from the official IFPRI test dataset.  It exists
-so installed users and CI can exercise IFPRI-format calibration, closures,
-reporting, and solving without licensed source material.
+The official IFPRI test data may not be passed on with this package.  This
+small economy was written for CGE-Core and takes no number from those data.
+With it, an installed copy and the automatic tests can calibrate and solve
+the IFPRI model without the official file.
+
+The economy has one activity, ``A``, and three commodities.  ``C`` is produced
+at home, sold at home, exported and imported.  ``CEXP`` is produced only for
+export, and ``CIMP`` is only imported.  One household, ``HH``, and the
+government receive the income of labour and capital.  A tariff on imports of
+``C`` is collected through the account ``TAXM``.
 """
-from __future__ import annotations
-
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping, TypeVar
 
 from .schema import (
     IfpriCalibrationInputs,
@@ -23,15 +26,14 @@ from .schema import (
 )
 from .validation import validate_dataset
 
-_K = TypeVar("_K")
 
-
-def _frozen(values: Mapping[_K, float]) -> Mapping[_K, float]:
+def _frozen(values):
+    """Return a copy of a mapping that cannot be changed, so the example data stay as written."""
     return MappingProxyType(dict(values))
 
 
 def build_synthetic_ifpri_dataset() -> IfpriDataset:
-    """Return a compact balanced economy with trade, saving, and a tariff."""
+    """Return the example economy as a checked ``IfpriDataset``."""
     accounts = (
         "A", "C", "CIMP", "CEXP", "LAB", "CAP", "HH", "GOV",
         "S-I", "DSTK", "TAXM", "ROW",
@@ -48,16 +50,25 @@ def build_synthetic_ifpri_dataset() -> IfpriDataset:
         domestic_nongovernment_institutions=("HH",),
         enterprises=(), households=("HH",),
     )
+    # The SAM: (row, column) is the payment of the column account to the row account.
     sam_values = _frozen({
+        # The activity sells its two products ...
         ("A", "C"): 90.0, ("A", "CEXP"): 10.0,
+        # ... and pays for its intermediate input and its factors.
         ("C", "A"): 20.0, ("LAB", "A"): 40.0, ("CAP", "A"): 40.0,
+        # The household consumes and saves.
         ("C", "HH"): 55.0, ("CIMP", "HH"): 5.0, ("S-I", "HH"): 10.0,
+        # Factor income goes to the household and to the government.
         ("HH", "LAB"): 35.0, ("GOV", "LAB"): 5.0,
         ("HH", "CAP"): 35.0, ("GOV", "CAP"): 5.0,
+        # The government consumes and saves.
         ("C", "GOV"): 10.0, ("S-I", "GOV"): 0.7,
+        # The tariff on imports of C is paid into TAXM, which pays the government.
         ("GOV", "TAXM"): 0.7, ("TAXM", "C"): 0.7,
+        # Imports, exports and foreign saving.
         ("ROW", "C"): 7.0, ("ROW", "CIMP"): 15.0,
         ("C", "ROW"): 10.0, ("CEXP", "ROW"): 10.0,
+        # Investment is paid from saving.
         ("S-I", "ROW"): 2.0, ("C", "S-I"): 2.7,
         ("CIMP", "S-I"): 10.0,
     })
@@ -80,10 +91,13 @@ def build_synthetic_ifpri_dataset() -> IfpriDataset:
         }),
         frisch=_frozen({"HH": -2.0}),
     )
+    # Zero means that no quantity is stated: calibration then takes the
+    # payments of the SAM as the quantities of the factors.
     factor_quantities = IfpriFactorQuantities(
         supply=_frozen({"LAB": 0.0, "CAP": 0.0}),
         demand=_frozen({("LAB", "A"): 0.0, ("CAP", "A"): 0.0}),
     )
+    # The household consumes none of its own output.
     home_consumption = IfpriHomeConsumption(value_shares=_frozen({}))
     taxes = IfpriTaxData(
         source_accounts=MappingProxyType({"IMPTAX": "TAXM"}),

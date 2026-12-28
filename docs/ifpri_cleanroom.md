@@ -16,7 +16,7 @@ The package includes an **independently authored synthetic IFPRI-format economy*
 from cge_core import IFPRICGE
 
 base = IFPRICGE.synthetic().solve()
-result = base.scenario("TARCUT1").solve()
+result = base.experiment("TARCUT1").solve()
 ```
 
 This dataset is not the official IFPRI benchmark.

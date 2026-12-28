@@ -1,50 +1,62 @@
-# Model Definition API
+# Equations and calibration
 
-The model-definition classes contain the economic algebra. The lower-level public
-namespace gives them scientific model names while preserving the validated
-underlying implementations.
+Each model is a folder with three files. `equations.py` has one function per equation, under the name the equation has in the published source. `calibration.py` has one function per calibrated parameter. `model.py` declares every symbol once, with its meaning.
 
-```python
-from cge_core.models import SplCGE, StdCGE
-```
+In the functions below, `m` is the Pyomo model and the remaining arguments are the index of the equation or parameter.
 
-They are passed to `CGE(model=..., data=...)`; the public façade then manages
-the benchmark/scenario lifecycle through the existing engine-backed model
-definition.
-
-## Simple model — `SplCGE`
-
-`SplCGE` is the public alias for the Hosoe simple closed-economy model
-definition.
+## Simple model
 
 ```{eval-rst}
-.. autoclass:: cge_core.models.SplCGE
+.. automodule:: cge_core.models.simple.equations
    :members:
-   :show-inheritance:
+   :member-order: bysource
+
+.. automodule:: cge_core.models.simple.calibration
+   :members:
+   :member-order: bysource
 ```
 
-## Standard model — `StdCGE`
-
-`StdCGE` is the public alias for the Hosoe standard open-economy model
-definition. Its `accounts=` argument remains available for relabelled
-institutional accounts when using `cge_core.sam`.
+## Standard model
 
 ```{eval-rst}
-.. autoclass:: cge_core.models.StdCGE
+.. automodule:: cge_core.models.standard.equations
    :members:
-   :show-inheritance:
+   :member-order: bysource
+
+.. automodule:: cge_core.models.standard.calibration
+   :members:
+   :member-order: bysource
 ```
 
-The historical class names and import locations remain available for existing
-code, but examples and new documentation use `cge_core.models`.
+## Cameroon model
+
+```{eval-rst}
+.. automodule:: cge_core.models.camcge.equations
+   :members:
+   :member-order: bysource
+
+.. automodule:: cge_core.models.camcge.calibration
+   :members:
+   :member-order: bysource
+```
+
+## IFPRI model
+
+```{eval-rst}
+.. automodule:: cge_core.models.ifpri.equations
+   :members:
+   :member-order: bysource
+```
+
+The calibration of the IFPRI model is documented in {doc}`ifpri`.
 
 ## From code back to economics
 
-The implementation above corresponds to the economic blocks documented in:
+The equations correspond to the economic blocks documented in:
 
 - {doc}`../theory/production`
 - {doc}`../theory/final-demand`
 - {doc}`../theory/trade`
 - {doc}`../theory/closure`
 
-For the complete equation-name crosswalk to the GAMS reference, see {doc}`../MODEL`.
+For the table of all equations of the standard model next to the GAMS reference, see {doc}`../MODEL`.

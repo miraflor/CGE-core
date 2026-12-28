@@ -1,57 +1,48 @@
-# Extension Contract
+# Extension contract
 
-This page defines the **small public contract** that downstream scientific
-packages may rely on when they use CGE-Core's engine-backed Hosoe models.
-
-The purpose is stability, not extensibility for its own sake. CGE-Core does
-not promise a plugin framework or a universal interface for every CGE model.
-It promises a narrow equilibrium/scenario lifecycle that can be used without
-reaching into the lower-level engine or raw Pyomo state.
+This page states what another package may rely on when it uses CGE-Core. The contract is small on purpose. It is the workflow of benchmark, scenario and result, used without reading the internal state of those objects.
 
 ## Scope
 
-This extension contract applies to the public Hosoe Simple and Standard
-workflow:
-
 ```python
-from cge_core import CGE, Equilibrium, Scenario, Result, example_data
-from cge_core.models import SplCGE, StdCGE
+from cge_core import Economy, Equilibrium, Scenario, Result
+from cge_core import SimpleCGE, StandardCGE, CamCGE, IFPRICGE
 ```
 
-The IFPRI subsystem has its own dedicated API and closure machinery. CAMCGE
-remains a repository-level replication benchmark. Neither is folded into this
-contract.
+The contract applies to every model that is a subclass of `Economy`: the four bundled models and models of your own.
 
 ## Contract at a glance
 
 ```text
-CGE(model, data)
+Economy
     |
-    +-- solve_benchmark(...)
+    +-- solve()
             |
             v
        Equilibrium
           |  \
           |   +-- value(...)
           |   +-- objective
+          |   +-- summary()
           |
           +-- scenario(name)
                   |
                   v
               Scenario
                 |
-                +-- set(...)
-                +-- solve(...)
+                +-- set(...)  undo(...)  unfix(...)
+                +-- solve()
                         |
                         v
                      Result
                        |
                        +-- value(...)
                        +-- objective
+                       +-- summary()
                        +-- compare(...)
 ```
 
-A downstream package should be able to do this repeatedly:
+Another package can do this repeatedly:
 
 ```python
 scenario.set("taum", "BRD", 0.0)
@@ -61,64 +52,45 @@ scenario.set("taum", "MLK", 0.0)
 second = scenario.solve()
 ```
 
-`first` remains an immutable snapshot of the first solved state even after the
-same `Scenario` is modified and solved again.
+`first` keeps the numbers of the first solve after the same `Scenario` is changed and solved again.
 
-## Stable capabilities
+## What is guaranteed
 
-### 1. Configure a static CGE blueprint
-
-```python
-model = CGE(model=StdCGE(), data=example_data("stdcge"))
-```
-
-`CGE` is a stateless configuration object. A solved backend belongs to the
-`Equilibrium` returned by `solve_benchmark()`, not to the blueprint itself.
-
-### 2. Solve a benchmark equilibrium
+### 1. An economy can be solved any number of times
 
 ```python
-benchmark = model.solve_benchmark(
-    numeraire=("pf", "LAB"),
-    redundant=("eqpf", "LAB"),
-)
+economy = StandardCGE.example()
+benchmark = economy.solve()
 ```
 
-For the Hosoe engine-backed models, `numeraire=` and `redundant=` are the
-explicit structural closure spelling. This is a Hosoe-family contract, not a
-universal closure abstraction.
+Each call to `solve()` builds a new model and returns a new `Equilibrium`. Two benchmarks of the same economy do not share state.
 
-### 3. Read the benchmark without raw Pyomo access
+### 2. A benchmark can be read without Pyomo
 
 ```python
 wage = benchmark.value("pf", "LAB")
 utility = benchmark.objective
 ```
 
-`value()` is the stable read path for variables and parameters exposed by the
-solved model snapshot.
+`value()` reads variables and parameters as they were when the model was solved.
 
-### 4. Create an isolated counterfactual
+### 3. A scenario is an independent copy
 
 ```python
 scenario = benchmark.scenario("tariff reform")
 ```
 
-A `Scenario` owns independent mutable state. Creating or modifying a scenario
-does not mutate the benchmark, and multiple scenarios may coexist.
+Creating or changing a scenario does not change the benchmark. Several scenarios of one benchmark can exist at the same time.
 
-### 5. Set admissible scenario values
+### 4. A scenario accepts permitted changes
 
 ```python
 scenario.set("taum", "BRD", 0.0)
 ```
 
-For a mutable `Param`, `set()` changes the scenario value. For a `Var`, it
-sets and fixes that variable in the scenario. Whether a component is
-economically appropriate to shock remains the responsibility of the model
-definition and the researcher.
+For a changeable parameter, `set()` gives it the new value. For a variable, `set()` fixes the variable at the value. A parameter that calibration computes cannot be changed; the attempt raises `ComponentError`.
 
-### 6. Solve, read, modify, and solve again
+### 5. Solve, read, change, solve again
 
 ```python
 result1 = scenario.solve()
@@ -129,76 +101,75 @@ result2 = scenario.solve()
 x2 = result2.value("Z", "BRD")
 ```
 
-Repeated `set()` -> `solve()` cycles are part of the contract. Previously
-returned `Result` objects remain unchanged.
+Repeated `set()` -> `solve()` cycles are part of the contract. Previously returned `Result` objects remain unchanged.
 
-### 7. Compare solved states
+### 6. Solved states can be compared
 
 ```python
 changes = result2.compare(benchmark)
 ```
 
-`Result.compare(reference)` accepts a compatible `Equilibrium` or `Result`.
-The direction is always:
+`Result.compare(reference)` accepts an `Equilibrium` or a `Result` of the same model. The direction is always:
 
 ```text
-current result - reference
+this result - reference
 ```
 
-The comparison table includes component/index columns plus reference value,
-current value, difference, and percentage change. Percentage change is `NaN`
-when the reference value is zero. Objective comparison metadata is stored in
-`DataFrame.attrs["objective"]`.
+The table has the columns `component`, `index_1` (and further index columns as the model needs), `reference_value`, `value`, `difference` and `pct_change`. The percentage change is `NaN` where the reference value is zero or negligibly small. The same four numbers for the objective are in `DataFrame.attrs["objective"]`. `DataFrame.attrs["normalization"]` holds the numeraire of the reference and of the result, and the sentence of the warning that `compare` gives when the two do not measure prices in the same unit.
+
+### 7. A model of your own takes part by two methods
+
+```python
+class MyModel(Economy):
+    def build(self):
+        ...                 # return a Pyomo model at its base-year values
+
+    def apply_closure(self, model):
+        ...                 # fix the given variables, drop the redundant equation
+```
+
+Everything on this page then applies to `MyModel`.
 
 ## Public boundary
 
-Downstream packages should depend on the public surface, not the implementation
-used to realize it.
-
-| Supported dependency | Status |
+| Name | Status |
 |---|---|
-| `cge_core.CGE` | extension contract |
-| `cge_core.Equilibrium` | extension contract |
-| `cge_core.Scenario` | extension contract |
-| `cge_core.Result` | extension contract |
-| `cge_core.example_data` | supported public helper |
-| `cge_core.models.SplCGE` | supported public model import |
-| `cge_core.models.StdCGE` | supported public model import |
-| `cge_core._pycge.PyCGE` | advanced/lower-level API; not this contract |
-| `Equilibrium._engine` | private implementation detail |
-| `Result._snapshot` | private implementation detail |
-| raw Pyomo objects reached through private state | private implementation detail |
+| `cge_core.Economy` | part of the contract |
+| `cge_core.Equilibrium` | part of the contract |
+| `cge_core.Scenario` | part of the contract |
+| `cge_core.Result` | part of the contract |
+| `cge_core.SimpleCGE`, `StandardCGE`, `CamCGE`, `IFPRICGE` | part of the contract |
+| `cge_core.sam` | public helper |
+| the `.raw` Pyomo model | available for inspection; its content can change between versions |
+| attributes whose name starts with `_`, and `Equilibrium.state` / `Result.state` | internal |
 
-The lower-level `PyCGE` API remains supported for advanced users, but
-a downstream package that chooses to depend on its mutable `base`/`sim` state
-machine is intentionally outside this extension-stability promise.
+## What the contract leaves out
 
-## Deliberate exclusions
+- a general object for exchanging one closure for another;
+- registration of solvers or plug-ins;
+- saving a solved model to a file and loading it again;
+- models that step through time.
 
-The minimal contract does **not** include:
+`Scenario.unfix()` releases a variable that the same scenario fixed with `set()`. It does not release a variable fixed by the closure of the model. Changing the closure of a model is done in the model, not through a scenario.
 
-- a universal `Closure` object;
-- arbitrary backend/plugin registration;
-- direct access to the private engine;
-- raw Pyomo traversal as a stable interface;
-- persistence or serialization guarantees;
-- `Scenario.unfix()` as a required downstream capability;
-- IFPRI or CAMCGE being adapted to the Hosoe facade;
-- dynamic transition equations or time-stepping logic.
+## Changes from v0.8.0
 
-`Scenario.unfix()` is public and documented for ordinary use, but the minimal
-downstream contract does not require it. Making an exogenous parameter
-endogenous is a model-definition or closure change, not a generic scenario
-operation.
+Until v0.8.0 this page described a different spelling: `CGE(model=StdCGE(), data=example_data("stdcge"))` followed by `solve_benchmark(numeraire=("pf", "LAB"), redundant=("eqpf", "LAB"))`. That spelling was removed. The objects it returned are the same as now.
 
-## Why the contract is narrow
+```python
+# until v0.8.0
+from cge_core import CGE, example_data
+from cge_core.models import StdCGE
 
-A narrow contract lets another package orchestrate CGE-Core without knowing
-how the current engine stores `base`, `sim`, Pyomo components, solver results,
-or calibration state. That is enough for downstream static-equilibrium
-composition, including future packages that may coordinate repeated
-equilibrium solves.
+benchmark = CGE(model=StdCGE(), data=example_data("stdcge")).solve_benchmark(
+    numeraire=("pf", "LAB"), redundant=("eqpf", "LAB"))
 
-Regression tests treat this lifecycle as a public behavioral
-requirement. Internal cleanup may change how the capability is implemented,
-but should not silently remove the documented behavior.
+# now
+from cge_core import StandardCGE
+
+benchmark = StandardCGE.example().solve()
+```
+
+The numeraire is chosen with `StandardCGE.from_sam(path, numeraire="CAP")`. The model drops the market equation of the same factor.
+
+The tests in `tests/test_workflow.py` check every guarantee on this page.

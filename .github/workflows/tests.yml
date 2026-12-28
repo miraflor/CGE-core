@@ -1,18 +1,24 @@
+# The tests of every push and of every pull request to main.
+#
+# Four jobs run side by side:
+#   structural  the tests that need no solver, on every supported Python version;
+#   solver      all public tests with Ipopt; none of them may be skipped;
+#   lint        a search for syntax errors and for undefined or unused names;
+#   packaging   the wheel and the source distribution hold the right files.
+#
+# The tests marked external_ifpri need the official IFPRI data, which cannot be
+# put on GitHub.  They run only on a machine that has the file.
+
 name: tests
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
   workflow_dispatch:
 
+# A new push to the same branch stops the run of the older push.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -23,7 +29,7 @@ jobs:
   # across the full supported Python range.
   structural:
     name: structural (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.python-version == '3.9' && 'ubuntu-22.04' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,12 +41,21 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # Node runs the JavaScript of the control room page in its tests.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install package and test deps
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[test]"
 
+      # CGE_TEST_NO_SOLVER makes the suite behave as on a machine without a solver:
+      # the tests that need one are skipped.
       - name: Run public tests (external IFPRI replication excluded)
+        env:
+          CGE_TEST_NO_SOLVER: "1"
         run: pytest tests/ -v -m "not external_ifpri" --strict-markers
 
   # Full lane: real IPOPT from conda-forge. The redistributable synthetic
@@ -58,6 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Ipopt is installed from conda-forge, so this job runs in a conda environment.
       - uses: conda-incubator/setup-miniconda@v4
         with:
           python-version: ${{ matrix.python-version }}
@@ -70,11 +86,16 @@ jobs:
       - name: Install IPOPT
         run: conda install -y -c conda-forge ipopt
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install package and test deps
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[test]"
 
+      # Without this step a missing solver would only skip tests, and the job would pass.
       - name: Confirm the solver is actually present
         run: |
           ipopt -v
@@ -86,10 +107,12 @@ jobs:
 
       - name: Run public IFPRI solver tests
         run: |
-          pytest tests/ifpri/test_public_synthetic.py -v \
+          pytest tests/ifpri/test_synthetic.py -v \
             -m public_ifpri_solver --strict-markers \
             --junitxml=public-ifpri-solver.xml
 
+      # pytest counts a skipped test as a success.  This step reads the report that
+      # pytest wrote and fails if a solver test was skipped, or if too few tests ran.
       - name: Assert public IFPRI solver coverage
         run: |
           python - <<'PY'
@@ -118,6 +141,7 @@ jobs:
           pytest tests/ -v -m "not external_ifpri" --strict-markers \
             --junitxml=full-public-suite.xml
 
+      # The same check for the whole suite: with a solver, no public test may be skipped.
       - name: Assert full public solver coverage
         run: |
           python - <<'PY'
@@ -176,11 +200,14 @@ jobs:
           python -m pip install --upgrade pip build twine cffconvert
           python -m build
 
+      # twine checks the description of the package; cffconvert checks CITATION.cff.
       - name: Check metadata
         run: |
           twine check dist/*
           cffconvert --validate
 
+      # The wheel is what a user installs.  It must hold the library and its data,
+      # and nothing else of the repository.
       - name: Assert wheel contents
         run: |
           python - <<'PY'
@@ -197,10 +224,14 @@ jobs:
 
           required = {
               "cge_core/models/simple/model.py",
+              "cge_core/models/simple/sam.csv",
               "cge_core/models/standard/model.py",
+              "cge_core/models/standard/equations.py",
+              "cge_core/models/standard/sam.csv",
               "cge_core/models/camcge/model.py",
-              "cge_core/models/camcge/data/set-i-.csv",
+              "cge_core/models/camcge/data/io.csv",
               "cge_core/models/ifpri/model.py",
+              "cge_core/experimental/spec/examples/two_good_exchange.cge.md",
           }
           missing = sorted(required - names)
           if missing:
@@ -214,15 +245,20 @@ jobs:
               "cge_core/solvers.py",
               "cge_core/samtools.py",
               "cge_core/practitioner.py",
+              "cge_core/_pycge.py",
+              "cge_core/_engine.py",
+              "cge_core/model_spec.py",
+              "cge_core/datasets.py",
               "cam/__init__.py",
               "cam/cam_model_def.py",
           } & names)
           if obsolete:
-              errors.append("obsolete v0.7 runtime paths returned: " + ", ".join(obsolete))
+              errors.append("removed runtime paths returned: " + ", ".join(obsolete))
 
+          # Two SAMs (simple, standard) and the five tables of the Cameroon model.
           csvs = sorted(name for name in names if name.endswith(".csv"))
-          if len(csvs) < 16:
-              errors.append(f"expected at least 16 bundled CSVs, found {len(csvs)}")
+          if len(csvs) != 7:
+              errors.append(f"expected 7 bundled CSVs, found {len(csvs)}: {csvs}")
 
           forbidden_roots = {
               "docs/",
@@ -251,6 +287,7 @@ jobs:
           print(f"wheel OK: {len(csvs)} data files; runtime boundary intact")
           PY
 
+      # The source distribution also holds the tests and the validation evidence.
       - name: Assert source distribution contents
         run: |
           python - <<'PY'
@@ -273,13 +310,15 @@ jobs:
           required = {
               # Canonical CAMCGE runtime.
               "cge_core/models/camcge/model.py",
-              "cge_core/models/camcge/data/set-i-.csv",
+              "cge_core/models/camcge/data/io.csv",
               # Replication/validation evidence.
               "validation/cam/make_data.py",
               "validation/cam/replicate_base.py",
               "validation/cam/replicate_experiments.py",
-              "tests/cam/test_replication.py",
-              "tests/cam/test_validation_layout.py",
+              "validation/gams/stdcge/listA1.csv",
+              "validation/gams/ifpri_standard/reference/full_precision_targets.csv",
+              "tests/test_camcge.py",
+              "tools/symbol_lists.py",
               "CAMCGE_REPLICATION_GUIDE.md",
               "CAMCGE_VALIDATION_REPORT.md",
           }
@@ -310,6 +349,7 @@ jobs:
           print("sdist OK: canonical runtime, validation, tests, and docs included")
           PY
 
+      # Install the wheel into an empty environment and build two models from its data.
       - name: Install from wheel and smoke-test
         run: |
           python -m venv /tmp/smoke
@@ -318,16 +358,17 @@ jobs:
           import cge_core
           from cge_core import CamCGE, StandardCGE
 
-          standard = StandardCGE.example()
-          cam = CamCGE.example()
+          assert StandardCGE.EXAMPLE_SAM.is_file(), "packaged StandardCGE SAM missing"
+          assert CamCGE.EXAMPLE_DATA.is_dir(), "packaged CAMCGE data missing"
+          assert cge_core.__version__ == "0.9.0"
 
-          assert standard.data.is_dir(), "packaged StandardCGE data missing"
-          assert cam.data.is_dir(), "packaged CAMCGE data missing"
-          assert cge_core.__version__ == "0.8.0"
+          # The packaged data are complete enough to build both models.
+          StandardCGE.example().build()
+          CamCGE.example().build()
 
-          # Canonical advanced model-definition path.
-          from cge_core.models.standard.model import StdModelDef
-          assert StdModelDef is not None
+          # The equations of a model are functions of its equations module.
+          from cge_core.models.standard import equations
+          assert callable(equations.eqF)
 
           print("wheel import/data smoke test OK, version", cge_core.__version__)
           PY

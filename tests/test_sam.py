@@ -1,211 +1,102 @@
-# -*- coding: utf-8 -*-
-"""
-Tests for cge_core.sam and the configurable account labels.
-
-The point of the pair is loading a real-country SAM without editing model
-code: the `sam` module derives the set files from the SAM itself, and the
-``accounts=`` mapping on the model definitions relabels the institutional
-accounts the equations read. Both are verified against the bundled
-stdcge SAM -- once as-is, and once with every institutional account
-renamed -- and the relabelled economy must calibrate to the *identical*
-equilibrium, which is the strongest available check that the mapping is
-wired into every equation that needs it.
-"""
-import csv
-
+"""Reading a social accounting matrix and sorting its accounts into roles."""
 import pytest
 
-from pyomo.environ import value
-
-from ._util import SOLVER, STD_DATA_DIR, requires_solver
-
-RENAMES = {
-    'HOH': 'HH',
-    'GOV': 'GOVT',
-    'INV': 'SAV-INV',
-    'EXT': 'ROW',
-    'IDT': 'ITAX',
-    'TRF': 'TARIFF',
-}
-ACCOUNTS = {
-    'hoh': 'HH',
-    'gov': 'GOVT',
-    'inv': 'SAV-INV',
-    'ext': 'ROW',
-    'idt': 'ITAX',
-    'trf': 'TARIFF',
-}
-STD_INSTITUTIONS = ['HOH', 'GOV', 'INV', 'EXT', 'IDT', 'TRF']
+from cge_core import DataValidationError, StandardCGE, sam
 
 
-def _renamed_sam(tmp_path):
-    """Copy the bundled stdcge SAM with every institution relabelled."""
-    source = STD_DATA_DIR + '/param-sam-.csv'
-    destination = tmp_path / 'renamed_sam.csv'
-    with open(source, newline='') as handle:
-        rows = list(csv.reader(handle))
-    for row in rows:
-        for k, cell in enumerate(row):
-            row[k] = RENAMES.get(cell.strip(), cell)
-    with destination.open('w', newline='') as handle:
-        csv.writer(handle).writerows(rows)
-    return destination
+def _write(tmp_path, text):
+    path = tmp_path / "sam.csv"
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
-# ----------------------------------------------------------------------
-# SAM helpers: deriving sets from a SAM
-# ----------------------------------------------------------------------
-def test_derive_sets_partitions_accounts():
-    from cge_core import sam as samtools
-
-    goods, factors = samtools.derive_sets(
-        STD_DATA_DIR + '/param-sam-.csv',
-        factors=['CAP', 'LAB'],
-        institutions=STD_INSTITUTIONS)
-    assert goods == ['BRD', 'MLK']
-    assert factors == ['CAP', 'LAB']
+def test_read_sam_returns_a_table_indexed_by_account_on_both_axes():
+    table = sam.read_sam(StandardCGE.EXAMPLE_SAM)
+    assert list(table.index) == list(table.columns)
+    assert list(table.index) == [
+        "BRD", "MLK", "CAP", "LAB", "IDT", "TRF", "HOH", "GOV", "INV", "EXT"]
+    assert table.at["BRD", "HOH"] == 20.0      # the household buys 20 of bread
+    assert sam.cells(table)["BRD", "HOH"] == 20.0
 
 
-def test_derive_sets_rejects_unknown_account():
-    from cge_core import sam as samtools
-    from cge_core._pycge import DataValidationError
-
-    with pytest.raises(DataValidationError, match='not present'):
-        samtools.derive_sets(
-            STD_DATA_DIR + '/param-sam-.csv',
-            factors=['CAP', 'LAB'],
-            institutions=STD_INSTITUTIONS + ['NOT_AN_ACCOUNT'])
+def test_rows_may_be_in_a_different_order_from_columns(tmp_path):
+    table = sam.read_sam(_write(tmp_path, "U,A,B\nB,2,0\nA,0,2\n"))
+    assert list(table.index) == ["B", "A"]
+    assert table.at["A", "B"] == 2.0
 
 
-def test_derive_sets_rejects_factor_institution_overlap():
-    from cge_core import sam as samtools
-    from cge_core._pycge import DataValidationError
-
-    with pytest.raises(DataValidationError, match='both factor and'):
-        samtools.derive_sets(
-            STD_DATA_DIR + '/param-sam-.csv',
-            factors=['CAP', 'LAB'],
-            institutions=STD_INSTITUTIONS + ['CAP'])
+def test_an_unbalanced_sam_is_refused_and_the_account_is_named(tmp_path):
+    with pytest.raises(DataValidationError, match="not balanced: account 'A'"):
+        sam.read_sam(_write(tmp_path, "U,A,B\nA,0,1\nB,0,0\n"))
 
 
-def test_build_dataset_writes_loadable_directory(tmp_path):
-    from cge_core import PyCGE
-    from cge_core import sam as samtools
-    from cge_core.models.standard.model import StdModelDef
-
-    out = samtools.build_dataset(
-        STD_DATA_DIR + '/param-sam-.csv', tmp_path / 'data',
-        factors=['CAP', 'LAB'], institutions=STD_INSTITUTIONS)
-    for name in ('set-i-.csv', 'set-h-.csv', 'set-u-.csv',
-                 'param-sam-.csv'):
-        assert (out / name).is_file()
-
-    cge = PyCGE(StdModelDef())
-    cge.model_data(str(out))
-    cge.model_instance('pf', 'LAB')
-    assert sorted(cge.base.i) == ['BRD', 'MLK']
-    assert sorted(cge.base.h) == ['CAP', 'LAB']
-    # Calibrated parameters must match the bundled dataset exactly.
-    assert value(cge.base.taud) == pytest.approx(23.0 / 90.0)
+def test_balance_is_judged_relative_to_the_size_of_each_account(tmp_path):
+    # The small account is entirely out of balance.  Next to the large one its
+    # imbalance is negligible in absolute terms, and it must still be found.
+    text = "U,BIG,SMALL\nBIG,1000000000000,0\nSMALL,1,0\n"
+    with pytest.raises(DataValidationError, match="SMALL"):
+        sam.read_sam(_write(tmp_path, text))
 
 
-def test_build_dataset_rejects_unbalanced_sam(tmp_path):
-    from cge_core import sam as samtools
-    from cge_core._pycge import DataValidationError
-
-    bad = tmp_path / 'bad.csv'
-    bad.write_text('U,A,B\nA,0,1\nB,0,0\n')
-    with pytest.raises(DataValidationError, match='not balanced'):
-        samtools.build_dataset(bad, tmp_path / 'data',
-                               factors=['A'], institutions=['B'])
-
-
-# ----------------------------------------------------------------------
-# Configurable account labels on the model definitions
-# ----------------------------------------------------------------------
-def test_unknown_account_key_is_rejected():
-    from cge_core.models.standard.model import StdModelDef
-
-    with pytest.raises(ValueError, match='Unknown account keys'):
-        StdModelDef(accounts={'household': 'HH'})
+@pytest.mark.parametrize("text, message", [
+    ("", "empty or malformed"),
+    ("U,A,B\nA,0,1\n", "square"),
+    ("U,A,A\nA,0,1\nA,1,0\n", "unique"),
+    ("U,A,B\nA,0,x\nB,1,0\n", r"SAM\[A,B\] is not numeric"),
+    ("U,A,B\nA,0,inf\nB,1,0\n", r"SAM\[A,B\] is not finite"),
+    ("U,A,B\nA,0\nB,1,0\n", "same number of cells"),
+    ("U,A,\nA,0,1\n,1,0\n", "cannot be empty"),
+])
+def test_a_malformed_file_is_refused_with_the_reason(tmp_path, text, message):
+    with pytest.raises(DataValidationError, match=message):
+        sam.read_sam(_write(tmp_path, text))
 
 
-def test_relabelled_accounts_build_and_calibrate_structurally(tmp_path):
-    """A fully relabelled SAM must produce identical calibrated params."""
-    from cge_core import PyCGE
-    from cge_core import sam as samtools
-    from cge_core.models.standard.model import StdModelDef
-
-    sam = _renamed_sam(tmp_path)
-    out = samtools.build_dataset(sam, tmp_path / 'data',
-                                 factors=['CAP', 'LAB'],
-                                 institutions=ACCOUNTS.values())
-    cge = PyCGE(StdModelDef(accounts=ACCOUNTS))
-    cge.model_data(str(out))
-    cge.model_instance('pf', 'LAB')
-
-    reference = PyCGE(StdModelDef())
-    reference.model_data(STD_DATA_DIR)
-    reference.model_instance('pf', 'LAB')
-
-    for name in ('taud', 'ssp', 'ssg'):
-        assert value(getattr(cge.base, name)) == pytest.approx(
-            value(getattr(reference.base, name)), abs=1e-12)
-    for i in cge.base.i:
-        for name in ('alpha', 'tauz', 'taum', 'deltam', 'gamma', 'theta',
-                     'lambd', 'mu'):
-            assert value(getattr(cge.base, name)[i]) == pytest.approx(
-                value(getattr(reference.base, name)[i]), abs=1e-12)
+def test_a_missing_file_is_reported_as_a_data_error(tmp_path):
+    with pytest.raises(DataValidationError, match="Could not read"):
+        sam.read_sam(tmp_path / "no_such_file.csv")
 
 
-@requires_solver
-def test_relabelled_accounts_reproduce_identical_equilibrium(tmp_path):
-    """End to end: renamed institutions, same economy, same solution."""
-    from cge_core import PyCGE
-    from cge_core import sam as samtools
-    from cge_core.models.standard.model import StdModelDef
+# --------------------------------------------------------------------------
+# Goods, factors and institutions
+# --------------------------------------------------------------------------
 
-    sam = _renamed_sam(tmp_path)
-    out = samtools.build_dataset(sam, tmp_path / 'data',
-                                 factors=['CAP', 'LAB'],
-                                 institutions=ACCOUNTS.values())
-    cge = PyCGE(StdModelDef(accounts=ACCOUNTS))
-    cge.model_data(str(out))
-    cge.model_instance('pf', 'LAB')
-    cge.model_drop_redundant('eqpf', 'LAB')
-    cge.model_calibrate(SOLVER)
-
-    expected = {'BRD': {'Z': 73.0, 'Xp': 20.0, 'M': 13.0, 'E': 8.0},
-                'MLK': {'Z': 72.0, 'Xp': 30.0, 'M': 11.0, 'E': 4.0}}
-    for i in cge.base.i:
-        for name, target in expected[str(i)].items():
-            assert value(getattr(cge.base, name)[i]) == pytest.approx(
-                target, abs=1e-6)
+INSTITUTIONS = ["HOH", "GOV", "INV", "EXT", "IDT", "TRF"]
 
 
-def test_derive_sets_rejects_duplicate_role_labels():
-    from cge_core import sam as samtools
-    from cge_core._pycge import DataValidationError
-
-    with pytest.raises(DataValidationError, match='Factor account labels'):
-        samtools.derive_sets(
-            STD_DATA_DIR + '/param-sam-.csv',
-            factors=['CAP', 'CAP'],
-            institutions=STD_INSTITUTIONS,
-        )
-    with pytest.raises(DataValidationError, match='Institutional account labels'):
-        samtools.derive_sets(
-            STD_DATA_DIR + '/param-sam-.csv',
-            factors=['CAP', 'LAB'],
-            institutions=[*STD_INSTITUTIONS, 'HOH'],
-        )
+@pytest.fixture(scope="module")
+def table():
+    return sam.read_sam(StandardCGE.EXAMPLE_SAM)
 
 
-def test_account_roles_must_have_distinct_nonempty_labels():
-    from cge_core.models.simple.model import SplModelDef
-    from cge_core.models.standard.model import StdModelDef
+def test_accounts_that_are_neither_factor_nor_institution_are_goods(table):
+    goods, factors = sam.split_accounts(table, ["LAB", "CAP"], INSTITUTIONS)
+    assert goods == ["BRD", "MLK"]
+    assert factors == ["CAP", "LAB"]        # in the order of the SAM, not of the argument
 
-    with pytest.raises(ValueError, match='distinct'):
-        StdModelDef(accounts={'hoh': 'GOV'})
-    with pytest.raises(ValueError, match='non-empty'):
-        SplModelDef(accounts={'hoh': '   '})
+
+def test_a_named_account_must_be_in_the_sam(table):
+    with pytest.raises(DataValidationError, match="not present"):
+        sam.split_accounts(table, ["CAP", "LAB"], INSTITUTIONS + ["NOT_AN_ACCOUNT"])
+
+
+def test_an_account_cannot_be_both_factor_and_institution(table):
+    with pytest.raises(DataValidationError, match="both factor and"):
+        sam.split_accounts(table, ["CAP", "LAB"], INSTITUTIONS + ["CAP"])
+
+
+def test_an_account_cannot_be_named_twice(table):
+    with pytest.raises(DataValidationError, match="Factor account labels"):
+        sam.split_accounts(table, ["CAP", "CAP"], INSTITUTIONS)
+    with pytest.raises(DataValidationError, match="Institutional account labels"):
+        sam.split_accounts(table, ["CAP", "LAB"], INSTITUTIONS + ["HOH"])
+
+
+def test_account_labels_must_not_be_blank(table):
+    with pytest.raises(DataValidationError, match="non-empty"):
+        sam.split_accounts(table, ["CAP", "LAB"], ["   "])
+
+
+def test_some_account_must_be_left_to_be_a_good(table):
+    with pytest.raises(DataValidationError, match="No goods"):
+        sam.split_accounts(table, ["CAP", "LAB", "BRD", "MLK"], INSTITUTIONS)

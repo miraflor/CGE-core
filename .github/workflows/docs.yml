@@ -1,27 +1,22 @@
+# Build the documentation book on every push and pull request to main.
+# After a push to main, publish it as GitHub Pages.
+
 name: Documentation
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - "docs/**"
-      - "pyproject.toml"
-      - ".github/workflows/docs.yml"
-
+    branches: [main]
   pull_request:
-    paths:
-      - "docs/**"
-      - "pyproject.toml"
-      - ".github/workflows/docs.yml"
-
+    branches: [main]
   workflow_dispatch:
 
+# The two "write" permissions are what GitHub Pages needs to publish.
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# One publication at a time.  A publication that is running is not stopped.
 concurrency:
   group: "pages"
   cancel-in-progress: false
@@ -46,6 +41,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[docs]"
 
+      # docs/check_docs.py checks the pages, the notebooks and the control room before the build.
       - name: Check documentation sources
         run: |
           python docs/check_docs.py
@@ -54,6 +50,7 @@ jobs:
         run: |
           jupyter-book build docs
 
+      # From here on the steps publish the book.  A pull request only builds it.
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6

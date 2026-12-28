@@ -9,7 +9,7 @@ The validation is a three-way comparison:
 
 1. the numerical solution and experiment tables printed in the 1987 paper;
 2. the published CAMCGE model specification; and
-3. the Pyomo model executed through CGE-Core's public `PyCGE` workflow.
+3. the Pyomo model, run through CGE-Core's common workflow (`CamCGE`).
 
 The **runtime CAMCGE implementation** is installed under
 `cge_core/models/camcge/`. This directory contains the independent replication,
@@ -20,8 +20,8 @@ See `NOTICE.md` for provenance notes.
 
 ## Contents
 
-- `make_data.py` transcribes the benchmark tables, checks adding-up identities,
-  and writes the eight CGE-Core CSV input files.
+- `make_data.py` holds the benchmark tables as typed from the paper, checks that
+  they add up, and writes the five CSV files that `CamCGE` reads.
 - `../../cge_core/models/camcge/model.py` contains the installed CAMCGE
   model definition used by the replication.
 - `replicate_base.py` solves the base equilibrium and compares 98 published
@@ -30,7 +30,7 @@ See `NOTICE.md` for provenance notes.
   checks the published percentage changes.
 - `../../cge_core/models/camcge/data/` contains the committed benchmark CSVs
   used by the installed model and the replication checks.
-- `../tests/cam/` contains structural and numerical regression tests.
+- `../../tests/test_camcge.py` contains the tests of structure and of the published numbers.
 
 ## Run from the repository root
 
@@ -38,19 +38,18 @@ Generate and verify the data:
 
 ```bash
 python validation/cam/make_data.py
-python -m pytest tests/cam/test_data.py -v
+python -m pytest tests/test_camcge.py -v
 ```
 
-Run the base replication and policy experiments with `cyipopt`:
+Run the base replication and the policy experiments:
 
 ```bash
-python validation/cam/replicate_base.py --solver cyipopt
-python validation/cam/replicate_experiments.py --solver cyipopt
-python -m pytest tests/cam -v
+python validation/cam/replicate_base.py
+python validation/cam/replicate_experiments.py
 ```
 
-Use `--solver ipopt` instead when the IPOPT executable, rather than Pyomo's
-`cyipopt` interface, is installed.
+Both scripts use the solver that CGE-Core finds. Add `--solver ipopt` or
+`--solver cyipopt` to name one.
 
 ## Expected base result
 

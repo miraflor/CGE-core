@@ -1,269 +1,249 @@
-"""Narrow Pyomo compiler for the experimental .cge.md MVP."""
-from __future__ import annotations
+"""Turn a model document into a Pyomo model.
 
-import ast
+The steps follow the order of the statements in the language: sets,
+parameters, variables, equations, then the closure (``fix`` and ``drop``).
+A variable starts at 1, or at the nearest of its bounds if 1 lies outside
+them.  An error is reported with the line of the statement that caused it.
+"""
 import math
-import operator
 import re
 from pathlib import Path
 
-from .errors import TARGET_PATTERN, CGESpecError
+from pyomo.core.expr.visitor import identify_variables
+from pyomo.environ import ConcreteModel, Constraint, Param, Set, Var, value
+
+from .document import TARGET_PATTERN
+from .errors import CGESpecError
+from .expressions import evaluate
 from .validation import validate_document
 
-_ALLOWED_BINOPS = {
-    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-    ast.Div: operator.truediv, ast.Pow: operator.pow,
-}
-_ALLOWED_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
-# Shared with the validator; see errors.py.
 _TARGET = re.compile(TARGET_PATTERN)
 
 
-def _matching_paren(text, start):
-    depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "(":
-            depth += 1
-        elif text[i] == ")":
-            depth -= 1
-            if depth == 0:
-                return i
-    raise ValueError("unmatched parenthesis")
+def compile_document(document, *, base_dir=None):
+    """Return the Pyomo model that ``document`` describes, with its closure applied.
 
+    ``base_dir`` is the folder that the paths in ``data`` statements are
+    relative to.  The model records three facts about its origin:
 
-def _split_top_level(text, delimiter=","):
-    depth = 0
-    for i, ch in enumerate(text):
-        if ch in "([":
-            depth += 1
-        elif ch in ")]":
-            depth -= 1
-        elif ch == delimiter and depth == 0:
-            return text[:i], text[i + 1:]
-    raise ValueError("delimiter not found")
+    ``_cge_spec_path``       the path of the document;
+    ``_cge_shockable``       the names listed in ``shockable`` statements;
+    ``_cge_external_data``   the full path of each file named in a ``data`` statement.
 
-
-def _expand_aggregates(expr, env):
-    counter = 0
-    while True:
-        matches = [(expr.find("sum("), "sum"), (expr.find("prod("), "prod")]
-        matches = [(pos, kind) for pos, kind in matches if pos >= 0]
-        if not matches:
-            return expr, env
-        start, kind = min(matches)
-        open_pos = start + len(kind)
-        close = _matching_paren(expr, open_pos)
-        inner = expr[open_pos + 1:close]
-        binder_text, body = _split_top_level(inner)
-        binder_match = re.match(r"^\s*([A-Za-z_]\w*)\s+in\s+([A-Za-z_]\w*)\s*$", binder_text)
-        if not binder_match:
-            raise ValueError(f"Bad {kind} binder: {binder_text!r}")
-        binder, set_name = binder_match.groups()
-        if set_name not in env:
-            raise NameError(set_name)
-        values = []
-        for member in list(env[set_name]):
-            local = dict(env)
-            local[binder] = member
-            values.append(_safe_eval(body, local))
-        if kind == "sum":
-            aggregate = sum(values)
-        else:
-            aggregate = 1
-            for item in values:
-                aggregate *= item
-        placeholder = f"_agg_{counter}"
-        counter += 1
-        env = dict(env)
-        env[placeholder] = aggregate
-        expr = expr[:start] + placeholder + expr[close + 1:]
-
-
-def _eval_node(node, env):
-    if isinstance(node, ast.Expression):
-        return _eval_node(node.body, env)
-    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, str)):
-        return node.value
-    if isinstance(node, ast.Name):
-        if node.id not in env:
-            raise NameError(node.id)
-        return env[node.id]
-    if isinstance(node, ast.Subscript):
-        target = _eval_node(node.value, env)
-        index = _eval_node(node.slice, env)
-        return target[index]
-    if isinstance(node, ast.Tuple):
-        return tuple(_eval_node(x, env) for x in node.elts)
-    if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
-        return _ALLOWED_BINOPS[type(node.op)](
-            _eval_node(node.left, env), _eval_node(node.right, env)
-        )
-    if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:
-        return _ALLOWED_UNARY[type(node.op)](_eval_node(node.operand, env))
-    raise ValueError(f"Unsupported expression syntax: {ast.dump(node, include_attributes=False)}")
-
-
-def _safe_eval(expr, env):
-    expr, env = _expand_aggregates(expr, dict(env))
-    tree = ast.parse(expr, mode="eval")
-    return _eval_node(tree, env)
-
-
-def _read_index(raw_index, env):
-    """Turn the text inside square brackets into an index Pyomo can use.
-
-    A model document writes an index as text, for example ``[BRD]`` or
-    ``[CAP, BRD]``.  Two things have to happen to it.  First, a comma-separated
-    list becomes a tuple, while a single entry stays a bare value, because that
-    is the shape Pyomo expects in each case.  Second, each part is looked up in
-    the document's environment: a part that names something already declared is
-    replaced by that thing, and anything else is taken literally as a set member.
-
-    This was written out twice, once for reading a parameter's index and once
-    for reading the target of a closure statement.  The two copies happened to
-    agree; nothing was making sure they would stay in agreement.
+    A ``data`` statement only records where a file is.  The file is not read.
     """
-    parts = tuple(part.strip() for part in raw_index.strip().split(","))
-    resolved = tuple(env.get(part, part) for part in parts)
-    return resolved if len(resolved) > 1 else resolved[0]
-
-
-def _resolve_target(model, text, env):
-    match = _TARGET.match(text.strip())
-    if not match:
-        raise ValueError(f"Bad target: {text!r}")
-    name, raw_index = match.groups()
-    component = getattr(model, name)
-    if raw_index is None:
-        return component
-    return component[_read_index(raw_index, env)]
-
-
-def compile_document(doc, *, base_dir=None):
-    """Compile a validated document into one ConcreteModel.
-
-    The MVP is intentionally narrow but deterministic: scalar equations,
-    indexed/scalar variables, concrete indexed/scalar parameters, sum/prod,
-    fix, drop, and shockability.  Unsupported syntax fails before solving.
-    """
-    validate_document(doc)
-    try:
-        from pyomo.environ import ConcreteModel, Constraint, Param, Set, Var
-    except ImportError as exc:
-        raise RuntimeError("Pyomo is required to compile .cge.md models.") from exc
-
+    validate_document(document)
     model = ConcreteModel()
-    env = {}
-    for decl in doc.sets:
-        component = Set(initialize=list(decl.members), ordered=True)
-        setattr(model, decl.name, component)
-        env[decl.name] = component
-        for member in decl.members:
-            env.setdefault(member, member)
+    _check_names_are_free(model, document)
+    names = {}    # what each name means inside an expression
+    _add_sets(model, names, document.sets)
+    _add_parameters(model, names, document.parameters)
+    _add_variables(model, names, document.variables)
+    _add_equations(model, names, document.equations)
+    _apply_closure(model, names, document.fixes, document.drops)
 
-    # External data declarations are provenance-bearing references in grammar 0;
-    # model expressions do not silently execute arbitrary file formats.
+    model._cge_spec_path = document.path
+    model._cge_shockable = frozenset(
+        name for group in document.shockables for name in group.names)
     model._cge_external_data = {
-        item.name: str((Path(base_dir or ".") / item.path).resolve()) for item in doc.data
+        item.name: str((Path(base_dir or ".") / item.path).resolve()) for item in document.data
     }
-
-    grouped = {}
-    for decl in doc.parameters:
-        grouped.setdefault(decl.name, []).append(decl)
-    for name, declarations in grouped.items():
-        scalar = all(x.index is None for x in declarations)
-        if scalar:
-            if len(declarations) != 1:
-                raise CGESpecError(
-                    f"Scalar parameter `{name}` is assigned more than once.",
-                    path=declarations[0].location.path, line=declarations[0].location.line,
-                )
-            number = _safe_eval(declarations[0].expression, env)
-            component = Param(initialize=float(number), mutable=True)
-        else:
-            if any(x.index is None for x in declarations):
-                raise CGESpecError(
-                    f"Parameter `{name}` mixes scalar and indexed assignments.",
-                    path=declarations[0].location.path, line=declarations[0].location.line,
-                )
-            values = {}
-            for item in declarations:
-                if not all(x.strip() for x in item.index.strip().split(",")):
-                    raise CGESpecError(
-                        f"Parameter `{name}` has an empty index position.",
-                        path=item.location.path, line=item.location.line,
-                    )
-                key = _read_index(item.index, env)
-                values[key] = float(_safe_eval(item.expression, env))
-            component = Param(list(values), initialize=values, mutable=True)
-        setattr(model, name, component)
-        env[name] = component
-
-    for decl in doc.variables:
-        lb = decl.lower
-        ub = decl.upper
-        if lb is not None and decl.lower_strict:
-            lb = math.nextafter(lb, math.inf)
-        if ub is not None and decl.upper_strict:
-            ub = math.nextafter(ub, -math.inf)
-        if decl.set_name:
-            component = Var(getattr(model, decl.set_name), bounds=(lb, ub), initialize=1.0)
-        else:
-            component = Var(bounds=(lb, ub), initialize=1.0)
-        setattr(model, decl.name, component)
-        env[decl.name] = component
-
-    # Imported once here rather than inside the loop below: repeating an import
-    # per equation makes Python re-check its module table every time for no gain.
-    from pyomo.core.expr.visitor import identify_variables
-
-    for decl in doc.equations:
-        try:
-            lhs = _safe_eval(decl.lhs, env)
-            rhs = _safe_eval(decl.rhs, env)
-            residual = lhs - rhs
-            variables = (
-                tuple(identify_variables(residual, include_fixed=True))
-                if hasattr(residual, "is_expression_type")
-                else ()
-            )
-            if not variables:
-                raise CGESpecError(
-                    f"Equation `{decl.name}` contains no decision variable; "
-                    "parameter-only identities are not model constraints.",
-                    path=decl.location.path, line=decl.location.line,
-                )
-        except CGESpecError:
-            raise
-        except Exception as exc:
-            raise CGESpecError(
-                f"Could not compile equation `{decl.name}`: {exc}",
-                path=decl.location.path, line=decl.location.line,
-            ) from exc
-        setattr(model, decl.name, Constraint(expr=lhs == rhs))
-
-    for stmt in doc.fixes:
-        try:
-            target = _resolve_target(model, stmt.target, env)
-            target.fix(float(_safe_eval(stmt.expression, env)))
-        except Exception as exc:
-            raise CGESpecError(
-                f"Could not apply closure fix `{stmt.target}`: {exc}",
-                path=stmt.location.path, line=stmt.location.line,
-            ) from exc
-    for stmt in doc.drops:
-        try:
-            target = _resolve_target(model, stmt.target, env)
-            target.deactivate()
-        except Exception as exc:
-            raise CGESpecError(
-                f"Could not drop `{stmt.target}`: {exc}",
-                path=stmt.location.path, line=stmt.location.line,
-            ) from exc
-
-    shockable = set()
-    for group in doc.shockables:
-        shockable.update(group.names)
-    model._cge_shockable = frozenset(shockable)
-    model._cge_spec_path = doc.path
     return model
+
+
+def _error(message, statement):
+    """Return a ``CGESpecError`` that names the line of ``statement``."""
+    return CGESpecError(message, path=statement.location.path, line=statement.location.line)
+
+
+def _check_names_are_free(model, document):
+    """Raise ``CGESpecError`` if a declared name is one that the Pyomo model needs itself.
+
+    A name with an underscore in front is kept for the facts that
+    ``compile_document`` records on the model.  A name that the empty model
+    already has, such as ``component``, is a method of Pyomo.
+    """
+    declared = (*document.sets, *document.parameters, *document.variables, *document.equations)
+    for item in declared:
+        if item.name.startswith("_") or hasattr(model, item.name):
+            raise _error(f"Reserved model component name `{item.name}`.", item)
+
+
+def _add_sets(model, names, sets):
+    """Declare each set.  A set member written in an expression is its own value."""
+    for item in sets:
+        component = Set(initialize=list(item.members), ordered=True)
+        setattr(model, item.name, component)
+        names[item.name] = component
+        for member in item.members:
+            names.setdefault(member, member)
+
+
+def _add_parameters(model, names, parameters):
+    """Declare each parameter from all the statements that give it a value.
+
+    A parameter without an index has one statement.  A parameter with an
+    index has one statement for each of its elements.  Every parameter can be
+    changed after the model is built, which is what a scenario needs.
+    """
+    statements_of = {}
+    for item in parameters:
+        statements_of.setdefault(item.name, []).append(item)
+    for name, statements in statements_of.items():
+        if all(item.index is None for item in statements):
+            component = _scalar_parameter(name, statements, names)
+        else:
+            component = _indexed_parameter(name, statements, names)
+        setattr(model, name, component)
+        names[name] = component
+
+
+def _scalar_parameter(name, statements, names):
+    """Return the parameter of a name that is given a value without an index."""
+    if len(statements) != 1:
+        raise _error(f"Scalar parameter `{name}` is assigned more than once.", statements[0])
+    return Param(initialize=_parameter_value(statements[0], names), mutable=True)
+
+
+def _indexed_parameter(name, statements, names):
+    """Return the parameter of a name that is given its values element by element."""
+    if any(item.index is None for item in statements):
+        raise _error(f"Parameter `{name}` mixes scalar and indexed assignments.", statements[0])
+    values = {}
+    for item in statements:
+        if not all(part.strip() for part in item.index.strip().split(",")):
+            raise _error(f"Parameter `{name}` has an empty index position.", item)
+        key = _index(item.index, names)
+        if key in values:
+            raise _error(f"Duplicate assignment to `{name}[{item.index}]`.", item)
+        values[key] = _parameter_value(item, names)
+    return Param(list(values), initialize=values, mutable=True)
+
+
+def _parameter_value(item, names):
+    """Return the number that a parameter statement gives, which must be finite.
+
+    The expression is text that the author of the document wrote, so its
+    evaluation can fail in many ways.  Every failure is reported with the
+    line of the statement.
+    """
+    try:
+        amount = float(value(evaluate(item.expression, names)))
+        if not math.isfinite(amount):
+            raise ValueError("not finite")
+        return amount
+    except Exception as exc:
+        raise _error(f"Invalid parameter `{item.name}`: {exc}", item) from exc
+
+
+def _add_variables(model, names, variables):
+    """Declare each variable with its bounds and its starting value."""
+    for item in variables:
+        lower, upper = _bounds(item)
+        index_sets = [getattr(model, item.set_name)] if item.set_name else []
+        component = Var(*index_sets, bounds=(lower, upper), initialize=_start(lower, upper))
+        setattr(model, item.name, component)
+        names[item.name] = component
+
+
+def _bounds(item):
+    """Return the lower and the upper bound of a variable; ``None`` where it has none.
+
+    A solver knows only "greater than or equal".  A strict bound, written
+    with ``>`` or ``<``, is therefore moved to the nearest number on the
+    permitted side.
+    """
+    lower, upper = item.lower, item.upper
+    if lower is not None and item.lower_strict:
+        lower = math.nextafter(lower, math.inf)
+    if upper is not None and item.upper_strict:
+        upper = math.nextafter(upper, -math.inf)
+    for bound in (lower, upper):
+        if bound is not None and not math.isfinite(bound):
+            raise _error(f"Invalid bounds for `{item.name}`: a bound is not finite.", item)
+    if lower is not None and upper is not None and lower > upper:
+        raise _error(
+            f"Invalid bounds for `{item.name}`: the lower bound is above the upper bound.", item)
+    return lower, upper
+
+
+def _start(lower, upper):
+    """Return the starting value of a variable: 1, or the nearest bound if 1 lies outside."""
+    start = 1.0
+    if lower is not None:
+        start = max(start, lower)
+    if upper is not None:
+        start = min(start, upper)
+    return start
+
+
+def _add_equations(model, names, equations):
+    """Declare each equation.  An equation must contain at least one variable."""
+    for item in equations:
+        try:
+            left = evaluate(item.lhs, names)
+            right = evaluate(item.rhs, names)
+            difference = left - right
+            has_variable = hasattr(difference, "is_expression_type") and any(
+                True for _ in identify_variables(difference, include_fixed=True))
+        except Exception as exc:
+            raise _error(f"Could not compile equation `{item.name}`: {exc}", item) from exc
+        if not has_variable:
+            raise _error(
+                f"Equation `{item.name}` contains no decision variable; "
+                "parameter-only identities are not model constraints.", item)
+        setattr(model, item.name, Constraint(expr=left == right))
+
+
+def _apply_closure(model, names, fixes, drops):
+    """Fix the variables named by ``fix`` and deactivate the equations named by ``drop``."""
+    for item in fixes:
+        try:
+            _fix(_component(model, item.target, names), item, names)
+        except Exception as exc:
+            raise _error(f"Could not apply closure fix `{item.target}`: {exc}", item) from exc
+    for item in drops:
+        try:
+            _component(model, item.target, names).deactivate()
+        except Exception as exc:
+            raise _error(f"Could not drop `{item.target}`: {exc}", item) from exc
+
+
+def _fix(target, item, names):
+    """Fix one element of a variable at the value that a ``fix`` statement gives.
+
+    Raises ``ValueError`` with the reason if the value is not finite, if the
+    statement names a whole indexed variable, or if the value lies outside
+    the bounds of the variable.
+    """
+    amount = float(value(evaluate(item.expression, names)))
+    if not math.isfinite(amount):
+        raise ValueError("fixed value must be finite")
+    if target.is_indexed():
+        raise ValueError("fix must name a single variable element")
+    below = target.lb is not None and amount < target.lb
+    above = target.ub is not None and amount > target.ub
+    if below or above:
+        raise ValueError("fixed value is outside declared bounds")
+    target.fix(amount)
+
+
+def _component(model, target, names):
+    """Return the model component that ``p`` or ``p[FOOD]`` refers to."""
+    match = _TARGET.match(target.strip())
+    if not match:
+        raise ValueError(f"Bad target: {target!r}")
+    name, index = match.groups()
+    component = getattr(model, name)
+    return component if index is None else component[_index(index, names)]
+
+
+def _index(text, names):
+    """Return the index written between square brackets, in the form Pyomo uses.
+
+    ``FOOD`` gives ``"FOOD"`` and ``CAP, FOOD`` gives ``("CAP", "FOOD")``.  A
+    part that is a declared name is replaced by the value of that name;
+    any other part is taken as a set member.
+    """
+    parts = tuple(names.get(part.strip(), part.strip()) for part in text.strip().split(","))
+    return parts if len(parts) > 1 else parts[0]

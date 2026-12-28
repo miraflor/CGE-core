@@ -33,7 +33,43 @@ If `IFPRI_SOURCE_DIR` is set but the directory does not contain `test.dat`,
 the external replication tests fail deliberately rather than silently
 skipping. Correct or unset the environment variable before rerunning them.
 
-## Load and calibrate the benchmark
+## The usual way: the common workflow
+
+```python
+from cge_core import IFPRICGE
+
+economy = IFPRICGE.from_official_source()      # reads test.dat from IFPRI_SOURCE_DIR
+base = economy.solve()
+
+results = {name: base.experiment(name).solve() for name in IFPRICGE.experiments}
+results["TARCUT1"].compare(base)
+```
+
+`IFPRICGE.synthetic()` gives the invented example economy that is part of CGE-Core, for use without the official data.
+
+The recorded experiments are:
+
+| Name       | What changes |
+| ---------- | ------------ |
+| `TARCUT1`  | Every tariff rate falls to half; government saving adjusts |
+| `TARCUT2`  | Every tariff rate falls to half; government saving is held, and all direct tax rates rise by the same amount |
+| `FSAVINCR` | Foreign saving is 10% higher |
+| `PWMINCR`  | World import prices are 10% higher |
+| `DEVAL`    | The exchange rate is fixed 10% higher; foreign saving adjusts; the producer price index is the numeraire |
+
+Each experiment is one short function in `cge_core/models/ifpri/scenarios.py`. A shock of your own is applied as in every model, for example `scenario.tariff("CIND", change=-0.25)` or `scenario.set("pwe", "CAGR1", 1.6)`. World prices and tax rates can be changed.
+
+`result.compare(base)` returns one row per variable element with the reference value, the value, the difference (result minus benchmark) and the percentage change. The percentage change is not defined where the benchmark value is zero. Write a table to a file with pandas:
+
+```python
+results["DEVAL"].compare(base).to_csv("deval_changes.csv", index=False)
+```
+
+## The steps one at a time
+
+The same steps can be taken separately. The tests that compare the model with the GAMS results use them, so that they can look at the model between steps.
+
+### Read the data and calibrate
 
 ```python
 from cge_core.models.ifpri import (
@@ -47,12 +83,9 @@ calibration = calibrate_ifpri_benchmark(dataset)
 validate_ifpri_calibration(dataset, calibration)
 ```
 
-The loader validates set relationships, SAM membership and balance,
-elasticity coverage and ranges, home-consumption shares, factor quantities,
-and tax mappings. Calibration is algebraic: it reconstructs the normalized
-benchmark prices and quantities before any nonlinear solve is attempted.
+The loader checks the sets, the balance of the SAM, the elasticities, the home-consumption shares, the factor quantities and the tax accounts. Calibration is arithmetic only: it computes base-year prices and quantities and every parameter before any solver is used. Each step of it is one function in `cge_core/models/ifpri/calibration.py`.
 
-## Solve BASE
+### Build, close and solve the base case
 
 ```python
 from cge_core.models.ifpri import (
@@ -69,76 +102,20 @@ print(base_report.termination_condition)
 print(base_report.max_abs_equation_residual)
 ```
 
-The BASE closure fixes the CPI numeraire, foreign saving, investment scaling,
-and government-demand scaling; applies the recorded labor and
-activity-specific-capital closures; and minimizes the squared Walras residual.
-The solve is accepted only after an optimal or locally optimal termination.
+The base closure fixes the consumer price index as numeraire, foreign saving, investment and government consumption; gives labour a fixed total supply and capital a fixed place; and minimises the square of the saving-investment imbalance. It is described in `cge_core/models/ifpri/closure.py`. `perturb_ifpri_start` moves the starting point away from the answer, so that the solver has work to do. A solve is accepted only if the solver reports an optimal solution.
 
-## Run the policy simulations
+### Build and solve an experiment
 
 ```python
-from cge_core.models.ifpri import build_and_solve_ifpri_scenarios
+from cge_core.models.ifpri import build_ifpri_scenario_model, solve_ifpri_scenario
 
-results = build_and_solve_ifpri_scenarios(dataset)
+model = build_ifpri_scenario_model(dataset, "TARCUT1", calibration)
+report = solve_ifpri_scenario(model)
 ```
 
-`results` maps each scenario to `(model, solve_report)`:
+### Compare with the GAMS reference
 
-| Scenario   | Shock and closure |
-| ---------- | ----------------- |
-| `TARCUT1`  | 50% tariff cut; flexible government saving |
-| `TARCUT2`  | 50% tariff cut; fixed government saving and uniform direct-tax adjustment |
-| `FSAVINCR` | 10% increase in foreign saving |
-| `PWMINCR`  | 10% increase in world import prices |
-| `DEVAL`    | 10% devaluation under a fixed-exchange-rate closure |
-
-## Extract and report results
-
-The reporting API returns pandas DataFrames rather than printing model
-internals:
-
-```python
-from pathlib import Path
-
-from cge_core.models.ifpri import (
-    compare_ifpri_scenarios,
-    extract_ifpri_solution,
-    summarize_ifpri_results,
-)
-
-base_values = extract_ifpri_solution(base_model)
-summary = summarize_ifpri_results(results)
-changes = compare_ifpri_scenarios(base_model, results)
-
-output = Path("ifpri-results")
-output.mkdir(exist_ok=True)
-base_values.to_csv(output / "base_values.csv", index=False)
-summary.to_csv(output / "solve_summary.csv", index=False)
-changes.to_csv(output / "scenario_changes.csv", index=False)
-```
-
-`extract_ifpri_solution` produces one row per active variable element, with up
-to three explicit index columns, the value, and whether it is fixed.
-`compare_ifpri_scenarios` reports **scenario minus BASE** and the percentage
-change. Percentage changes are left undefined where the BASE value is
-numerically zero. The comparison includes variables common to both models;
-scenario-only closure variables can still be extracted directly from the
-scenario model.
-
-A smaller report can be requested by component name:
-
-```python
-changes = compare_ifpri_scenarios(
-    base_model,
-    results,
-    components=("EXR", "CPI", "QA", "QH", "QM", "QE"),
-)
-```
-
-## Validate against the GAMS reference
-
-Within a repository checkout, the full-precision target table can be used for
-an explicit comparison:
+In a copy of the source repository, the table of reference values can be used directly:
 
 ```python
 from pathlib import Path
@@ -159,13 +136,9 @@ print(comparison.max_abs_difference)
 print(comparison.max_relative_difference)
 ```
 
-The external replication suite checks BASE and all five scenarios against the
-full-precision targets. Public GitHub Actions cannot use the official
-`test.dat`, so it instead exercises the same calibration, equation, closure,
-shock, reporting, and IPOPT pathways with an independently authored,
-redistributable synthetic economy. External-data tests and public tests are
-marked separately so that unavailable official data cannot be mistaken for a
-successful replication run.
+The script `python -m cge_core.examples.ifpri_replication` does this for the base case and every experiment.
+
+The tests that need the official data check the base case and all five experiments against the reference values. GitHub Actions cannot use the official `test.dat`, so the public tests run the same calibration, equations, closures, experiments and solver on the invented example economy. The two groups of tests carry different marks, so that a run without the official data cannot be mistaken for a replication.
 
 ## Clean-room boundary
 

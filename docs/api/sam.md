@@ -1,10 +1,9 @@
 # SAM API
 
-Utilities for reading, validating, and converting a Social Accounting Matrix
-into model-ready CGE-Core data.
+Functions for reading a social accounting matrix from a CSV file, checking that it balances, and sorting its accounts into goods, factors and institutions.
 
 ```{eval-rst}
 .. automodule:: cge_core.sam
-   :members: read_sam, derive_sets, build_dataset
-   :show-inheritance:
+   :members: read_sam, check_balanced, split_accounts, cells
+   :member-order: bysource
 ```

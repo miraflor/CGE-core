@@ -9,20 +9,20 @@
   },
   "families": {
     "hosoe_splcge": {
-      "canonical_tests": ["tests/test_splcge.py"]
+      "canonical_tests": ["tests/test_simple_model.py"]
     },
     "hosoe_stdcge": {
-      "canonical_tests": ["tests/test_stdcge.py"],
+      "canonical_tests": ["tests/test_standard_model.py"],
       "base_level_abs_tolerance": 0.0001,
       "walras_abs_tolerance": 1e-6
     },
     "ifpri_public_synthetic": {
-      "canonical_tests": ["tests/ifpri/test_public_synthetic.py"],
+      "canonical_tests": ["tests/ifpri/test_synthetic.py"],
       "base_residual_abs_tolerance": 1e-7,
       "scenario_residual_abs_tolerance": 1e-6
     },
     "camcge_replication": {
-      "canonical_tests": ["tests/cam/test_replication.py", "cam/replicate_base.py"],
+      "canonical_tests": ["tests/test_camcge.py", "validation/cam/replicate_base.py"],
       "published_level_abs_tolerance": 0.005,
       "objective_abs_tolerance": 0.001,
       "dropped_current_account_abs_tolerance": 1e-8

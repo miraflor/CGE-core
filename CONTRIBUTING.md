@@ -27,9 +27,10 @@ internally when needed.
 pytest tests/ -v
 ```
 
-CI runs three jobs: structural (py3.9–3.12, no solver), solver (real
-IPOPT, fails if anything skips), and packaging (wheel hygiene). Match
-that bar locally where you can.
+CI runs four jobs: structural (py3.9–3.14, no solver preinstalled),
+solver (real IPOPT, fails if anything skips), lint (`ruff check cge_core
+tests --select E9,F`), and packaging (wheel hygiene). Match that bar
+locally where you can.
 
 ## What a good pull request looks like
 
@@ -39,9 +40,15 @@ that bar locally where you can.
 - **Model changes come with references.** Anything touching the
   equations must cite the corresponding Hosoe chapter and GAMS equation
   name, and update `docs/MODEL.md`.
-- **Docstrings follow the OG-Core convention** (NumPy style, `.. math::`
-  blocks, Args/Returns); see any rule in
-  `cge_core/models/standard/model.py` for the pattern.
+- **One equation is one function.** Every equilibrium condition and
+  every calibration formula is a module-level function named as in the
+  published source. Its docstring has one plain sentence, the formula in
+  a `.. math::` block, and a `where::` list of the symbols; see any
+  function in `cge_core/models/standard/equations.py` for the pattern.
+  The `where::` lists are written from the `doc=` text of the
+  declarations in `model.py`: run `python tools/symbol_lists.py` after
+  changing a declaration (`--check` reports a list that is out of date,
+  and the test suite runs that check).
 - **Changelog entry** under an "Unreleased" heading, in the existing
   style (what was wrong, why it mattered, what changed).
 

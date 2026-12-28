@@ -1,151 +1,122 @@
-# -*- coding: utf-8 -*-
-"""
-Correctness tests for the simple CGE model (Hosoe Ch. 3-4).
+"""The simple CGE model (Hosoe, Gasawa and Hashimoto, chapters 3-4).
 
-splcge is a closed economy with Cobb-Douglas production and utility:
-goods {BRD, MLK}, factors {CAP, LAB}. It carries the same Walras'-law
-redundancy as stdcge, so it needs the same degree-of-freedom treatment.
-
-These tests exist because splcge was modified in the v0.2.0 fork
-(``np.prod`` replaced with Pyomo's ``prod`` in the production function,
-the scale-parameter calibration, and the objective) but shipped with no
-tests. The np.prod change in particular is silent when wrong -- NumPy's
-``__mul__`` delegation can build an expression that looks fine and
-solves to the wrong point -- so the SAM-reproduction test below is the
-guard that matters.
+A closed economy with goods BRD and MLK and factors CAP and LAB.  In the
+textbook SAM the household consumes 15 of BRD and 35 of MLK and owns 25 of
+each factor.  A correct model returns these numbers with all prices at 1.
 """
 import pytest
-
 from pyomo.environ import Constraint, Var, value
 
-from ._util import (SOLVER, calibrated, dof, quiet, requires_solver,
-                    spl_instance)
+from cge_core import SimpleCGE, sam
+from cge_core.pyomo_tools import degrees_of_freedom
+from cge_core.solver import solve_model
 
-# The splcge SAM: household consumption X0 = (15, 35), factor endowments
-# FF = (CAP 25, LAB 25). A correct calibration reproduces these exactly
-# with all prices at unity.
-EXPECTED_BASE = {
-    ('X', 'BRD'): 15.0, ('X', 'MLK'): 35.0,
-    ('Z', 'BRD'): 15.0, ('Z', 'MLK'): 35.0,
-}
-EXPECTED_PRICES = {
-    ('px', 'BRD'): 1.0, ('px', 'MLK'): 1.0,
-    ('pz', 'BRD'): 1.0, ('pz', 'MLK'): 1.0,
-    ('pf', 'CAP'): 1.0, ('pf', 'LAB'): 1.0,
-}
+from ._util import SOLVER, requires_solver
+
+QUANTITIES = {("X", "BRD"): 15.0, ("X", "MLK"): 35.0, ("Z", "BRD"): 15.0, ("Z", "MLK"): 35.0}
+PRICES = [("px", "BRD"), ("px", "MLK"), ("pz", "BRD"), ("pz", "MLK"), ("pf", "CAP"), ("pf", "LAB")]
 
 
-# ----------------------------------------------------------------------
-# Structural tests (no solver required)
-# ----------------------------------------------------------------------
-def test_instance_builds():
-    cge = spl_instance(drop_redundant=False)
-    assert cge.base is not None
-    n_con = sum(len(c) for c in cge.base.component_objects(Constraint))
-    assert n_con == 14          # 6 constraint blocks expand to 14 scalars
+@pytest.fixture(scope="module")
+def benchmark():
+    return SimpleCGE.example().solve(solver=SOLVER)
 
 
-def test_overdetermined_before_drop():
-    """splcge carries the same Walras' law redundancy as stdcge."""
-    cge = spl_instance(drop_redundant=False)
-    assert dof(cge.base) == -1
+# --------------------------------------------------------------------------
+# Structure
+# --------------------------------------------------------------------------
+
+def test_model_has_fourteen_equations_in_six_blocks():
+    model = SimpleCGE.example().build()
+    blocks = list(model.component_objects(Constraint))
+    assert [block.local_name for block in blocks] == ["eqX", "eqpz", "eqF", "eqpx", "eqpf", "eqZ"]
+    assert sum(len(block) for block in blocks) == 14
 
 
-def test_square_after_drop():
-    cge = spl_instance(drop_redundant=True)
-    assert dof(cge.base) == 0
+def test_fixing_the_numeraire_leaves_one_equation_too_many_and_the_closure_drops_it():
+    economy = SimpleCGE.example()
+    model = economy.build()
+    assert degrees_of_freedom(model) == 0       # no numeraire yet: prices have no level
+
+    model.pf["LAB"].fix()
+    assert degrees_of_freedom(model) == -1      # Walras' law: one equation is redundant
+
+    economy.apply_closure(model)
+    assert degrees_of_freedom(model) == 0
+    assert model.pf["LAB"].fixed and value(model.pf["LAB"]) == 1.0
+    assert not model.eqpf["LAB"].active
 
 
-def test_numeraire_is_fixed():
-    cge = spl_instance(drop_redundant=False)
-    assert cge.base.pf['LAB'].fixed is True
+def test_every_variable_has_the_lower_bound_of_the_reference_implementation():
+    model = SimpleCGE.example().build()
+    for variable in model.component_data_objects(Var):
+        assert value(variable.lb) == pytest.approx(1e-3)
 
 
-# ----------------------------------------------------------------------
-# Solver tests
-# ----------------------------------------------------------------------
+def test_the_textbook_sam_is_balanced_and_the_household_owns_25_of_each_factor():
+    table = sam.read_sam(SimpleCGE.EXAMPLE_SAM)       # read_sam refuses an unbalanced table
+    assert list(table.loc["HOH"]) == [0, 0, 25, 25, 0]
+
+
+# --------------------------------------------------------------------------
+# Solutions
+# --------------------------------------------------------------------------
+
 @requires_solver
-def test_base_reproduces_sam():
-    """Quantities must return the SAM. Guards the np.prod -> prod change."""
-    cge = calibrated(spl_instance)
-    for (var, idx), target in EXPECTED_BASE.items():
-        got = value(getattr(cge.base, var)[idx])
-        assert got == pytest.approx(target, abs=1e-6), \
-            "%s[%s] = %r, expected %r" % (var, idx, got, target)
-
-
-@requires_solver
-def test_base_prices_are_unity():
-    """At the calibration point every price equals the numeraire."""
-    cge = calibrated(spl_instance)
-    for (var, idx), target in EXPECTED_PRICES.items():
-        got = value(getattr(cge.base, var)[idx])
-        assert got == pytest.approx(target, abs=1e-6), \
-            "%s[%s] = %r, expected %r" % (var, idx, got, target)
+def test_benchmark_reproduces_the_sam_with_all_prices_at_one(benchmark):
+    for (name, index), expected in QUANTITIES.items():
+        assert benchmark.value(name, index) == pytest.approx(expected, abs=1e-6)
+    for name, index in PRICES:
+        assert benchmark.value(name, index) == pytest.approx(1.0, abs=1e-6)
 
 
 @requires_solver
-def test_solver_recovers_from_perturbation():
-    """Perturb all free vars +50%; the solver must still find the SAM."""
-    cge = spl_instance()
-    for v in cge.base.component_objects(Var, active=True):
-        for i in v:
-            if v[i].value is not None and not v[i].fixed:
-                v[i].value = v[i].value * 1.5
-    with quiet():
-        cge.model_calibrate(SOLVER)
-    for (var, idx), target in EXPECTED_BASE.items():
-        got = value(getattr(cge.base, var)[idx])
-        assert got == pytest.approx(target, abs=1e-4), \
-            "%s[%s] = %r, expected %r" % (var, idx, got, target)
+def test_the_solver_finds_the_sam_from_a_start_50_per_cent_away():
+    economy = SimpleCGE.example()
+    model = economy.build()
+    economy.apply_closure(model)
+    for variable in model.component_data_objects(Var):
+        if not variable.fixed:
+            variable.set_value(variable.value * 1.5)
+    solve_model(model, SOLVER)
+    for (name, index), expected in QUANTITIES.items():
+        assert value(getattr(model, name)[index]) == pytest.approx(expected, abs=1e-4)
 
 
 @requires_solver
-def test_walras_dropped_market_clears():
-    """The deactivated labour market clears automatically at the solution."""
-    cge = calibrated(spl_instance)
-    b = cge.base
-    supply = value(b.FF['LAB'])
-    demand = sum(value(b.F['LAB', i]) for i in b.i)
-    assert demand == pytest.approx(supply, abs=1e-6)
+def test_the_dropped_labour_market_clears(benchmark):
+    model = benchmark.raw
+    demand = sum(value(model.F["LAB", i]) for i in model.i)
+    assert demand == pytest.approx(value(model.FF["LAB"]), abs=1e-6)
 
 
 @requires_solver
-def test_goods_markets_clear():
-    """Supply equals demand for every good (X == Z)."""
-    cge = calibrated(spl_instance)
-    b = cge.base
-    for i in b.i:
-        assert value(b.X[i]) == pytest.approx(value(b.Z[i]), abs=1e-6)
-
-
-@requires_solver
-def test_factor_income_exhausts_output():
-    """Zero profit: factor payments must exhaust the value of output."""
-    cge = calibrated(spl_instance)
-    b = cge.base
-    output = sum(value(b.pz[i]) * value(b.Z[i]) for i in b.i)
-    payments = sum(value(b.pf[h]) * value(b.F[h, i])
-                   for h in b.h for i in b.i)
+def test_goods_markets_clear_and_factor_payments_exhaust_the_value_of_output(benchmark):
+    model = benchmark.raw
+    for i in model.i:
+        assert value(model.X[i]) == pytest.approx(value(model.Z[i]), abs=1e-6)
+    output = sum(value(model.pz[i] * model.Z[i]) for i in model.i)
+    payments = sum(value(model.pf[h] * model.F[h, i]) for h in model.h for i in model.i)
     assert payments == pytest.approx(output, abs=1e-6)
 
 
-def test_bundled_simple_sam_is_balanced():
-    import csv
-    from ._util import SPL_DATA_DIR
-
-    with open(SPL_DATA_DIR + '/param-sam-.csv', newline='') as handle:
-        rows = list(csv.reader(handle))
-    matrix = [[float(cell) for cell in row[1:]] for row in rows[1:]]
-    row_totals = [sum(row) for row in matrix]
-    col_totals = [sum(matrix[r][c] for r in range(len(matrix)))
-                  for c in range(len(matrix))]
-    assert row_totals == pytest.approx(col_totals)
-    assert rows[-1] == ['HOH', '0', '0', '25', '25', '0']
+@requires_solver
+def test_more_capital_raises_utility(benchmark):
+    scenario = benchmark.scenario("10% more capital")
+    scenario.endowment("CAP", change=0.10)
+    assert scenario.solve(solver=SOLVER).objective > benchmark.objective
 
 
-def test_simple_variables_have_reference_lower_bound():
-    cge = spl_instance(drop_redundant=False)
-    for component in cge.base.component_objects(Var):
-        for item in component.values():
-            assert value(item.lb) == pytest.approx(1e-3)
+@requires_solver
+def test_a_sam_with_other_labels_gives_the_same_economy(tmp_path):
+    text = SimpleCGE.EXAMPLE_SAM.read_text(encoding="utf-8")
+    for old, new in (("HOH", "FAMILY"), ("LAB", "WORK"), ("CAP", "MACHINES")):
+        text = text.replace(old, new)
+    path = tmp_path / "sam.csv"
+    path.write_text(text, encoding="utf-8")
+
+    economy = SimpleCGE.from_sam(
+        path, factors=["MACHINES", "WORK"], household="FAMILY", numeraire="WORK")
+    relabelled = economy.solve(solver=SOLVER)
+    assert relabelled.value("Z", "BRD") == pytest.approx(15.0, abs=1e-6)
+    assert relabelled.value("pf", "WORK") == 1.0

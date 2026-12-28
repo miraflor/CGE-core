@@ -1,4 +1,4 @@
-"""CAMCGE model family."""
-from .api import CamCGE
-from .model import CamModelDef
-__all__ = ["CamCGE", "CamModelDef"]
+"""The 1987 Cameroon model (Condon, Dahl and Devarajan), a published model replicated."""
+from .model import CamCGE, build, read_tables
+
+__all__ = ["CamCGE", "build", "read_tables"]

@@ -120,6 +120,10 @@ class IfpriDataset:
     sam: IfpriSam
     inputs: IfpriCalibrationInputs
 
+    def __deepcopy__(self, memo):
+        """Return this same object: a copy of a model shares its data, which never change."""
+        return self
+
 
 @dataclass(frozen=True)
 class IfpriBenchmarkPrices:
@@ -232,7 +236,8 @@ class IfpriLesCalibration:
     home_marginal_share: Mapping[Tuple[str, str, str], float]
     market_subsistence: Mapping[Tuple[str, str], float]
     home_subsistence: Mapping[Tuple[str, str, str], float]
-    supernumerary_income: Mapping[str, float]
+    # Total spending less this amount is supernumerary income.
+    subsistence_expenditure: Mapping[str, float]
     implied_frisch: Mapping[str, float]
 
 
@@ -262,3 +267,7 @@ class IfpriBenchmarkCalibration:
     institutions: IfpriInstitutionCalibration
     les: IfpriLesCalibration
     system: IfpriSystemCalibration
+
+    def __deepcopy__(self, memo):
+        """Return this same object: a copy of a model shares its calibration."""
+        return self

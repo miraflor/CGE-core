@@ -1,22 +1,24 @@
-# CGE-Core v0.6 ↔ GAMS workflow crosswalk
+# CGE-Core ↔ GAMS workflow crosswalk
 
-This is a practitioner-intuition and design-sanity aid, not a requirement that Python imitate GAMS. A public operation should have either a recognizable GAMS counterpart or a short explanation of why the Python object model improves on the serial GAMS discipline.
+This page helps a GAMS user find the CGE-Core counterpart of each step. It does not require Python to imitate GAMS.
 
-| CGE-Core v0.6 | GAMS idiom | Manual discipline automated |
+| CGE-Core | GAMS idiom | What CGE-Core does for you |
 |---|---|---|
-| `CGE(model=StdCGE(), data=...)` | sets/data/parameters/equations declared before solve | Configures the static economy and its data source. |
-| `model.solve_benchmark(numeraire=("pf","LAB"), redundant=("eqpf","LAB"))` | `pf.fx("LAB") = 1;` + Walras-law equation omission + first `solve` | Applies the Hosoe closure, solves the SAM-replicating benchmark, and protects it behind an `Equilibrium`. |
-| `Equilibrium` | benchmark `.l` levels protected by convention/report parameters | Makes the benchmark structurally read-only at the public API. |
-| `benchmark.scenario("tariff abolition")` | begin/reset an experiment block | Creates an isolated counterfactual without manual reset bookkeeping. |
-| `scenario.set("taum", "BRD", 0)` | parameter assignment; for a Var, `.fx` | Applies a scenario shock. |
-| `scenario.unfix("epsilon")` | release a Var previously fixed in the experiment | Releases only a Var fixed earlier by this Scenario; this is not a general GEMPACK-style closure swap. |
-| `result = scenario.solve()` | second `solve` | Solves the counterfactual and returns an immutable snapshot. |
-| `result.value("Z", "BRD")` | `Z.l("BRD")` | Reads a solved level without traversing the live model. |
-| `result.compare(benchmark)` | hand-built report table | Computes `self-reference` differences and percentage changes consistently. |
-| multiple live `Scenario` objects | no direct serial-script equivalent without manual state management | Python object ownership keeps counterfactuals simultaneously live and isolated. |
+| `StandardCGE.example()` or `StandardCGE.from_sam(path)` | sets, data, parameters and equations declared before `solve` | Reads the SAM and holds the model definition. |
+| `economy.solve()` | `pf.fx("LAB") = 1;`, one market equation left out, first `solve` | Applies the closure of the model, solves the benchmark that reproduces the SAM, and returns it as an `Equilibrium`. |
+| `Equilibrium` | benchmark `.l` levels kept in report parameters | Keeps the benchmark unchanged, whatever is done later. |
+| `benchmark.scenario("tariff abolition")` | start of an experiment block | Creates an independent copy to change. |
+| `scenario.set("taum", "BRD", 0)` | parameter assignment; for a variable, `.fx` | Applies a shock. |
+| `scenario.unfix("epsilon")` | release a variable fixed earlier in the experiment | Releases a variable that this scenario fixed. |
+| `result = scenario.solve()` | second `solve` | Solves the counterfactual and returns its numbers as a `Result`. |
+| `result.value("Z", "BRD")` | `Z.l("BRD")` | Reads a solved level. |
+| `result.compare(benchmark)` | report table written by hand | Computes differences (this result minus reference) and percentage changes. |
+| several `Scenario` objects at once | no direct equivalent in a serial script | Each scenario is its own copy, so experiments do not affect each other. |
 
-## Terminology layer rule
+An equation of the GAMS program has the same name in CGE-Core. `eqF` of `stdcge.gms` is the function `eqF` in `cge_core/models/standard/equations.py`.
 
-- **benchmark**: the SAM-replicating static equilibrium;
-- **scenario / counterfactual / experiment**: a static policy solve derived from that benchmark;
-- **baseline**: reserved for a reference path in dynamic/forecast contexts rather than the static benchmark solve.
+## Words
+
+- **benchmark**: the static equilibrium that reproduces the SAM;
+- **scenario / counterfactual / experiment**: a static solve after a change, starting from the benchmark;
+- **baseline**: kept for a reference path over time in dynamic models, not used for the static benchmark.

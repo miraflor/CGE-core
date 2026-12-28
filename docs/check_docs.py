@@ -11,8 +11,8 @@ CANONICAL = [
     "06_build_a_model.ipynb",
     "90_internals.ipynb",
 ]
-WHEEL_URL = "https://github.com/miraflor/CGE-core/releases/download/v0.8.0/cge_core-0.8.0-py3-none-any.whl"
-SOURCE_ARCHIVE = "archive/refs/tags/v0.8.0.zip"
+WHEEL_URL = "https://github.com/miraflor/CGE-core/releases/download/v0.9.0/cge_core-0.9.0-py3-none-any.whl"
+SOURCE_ARCHIVE = "archive/refs/tags/v0.9.0.zip"
 FORBIDDEN_NOTEBOOK = [
     "git clone",
     "git fetch",
@@ -117,7 +117,6 @@ def main():
         assert required in toc, required
 
     for diagram in (
-        ROOT / "docs/diagrams/pycge-architecture.mmd",
         ROOT / "docs/diagrams/standard-cge-theory.mmd",
         ROOT / "docs/diagrams/cge-core-v080-public.mmd",
     ):
@@ -152,7 +151,7 @@ def main():
 
     assert app_path.stat().st_size > 50000, "Control Room app was unexpectedly simplified"
     assert css_path.stat().st_size > 10000, "Control Room styling was unexpectedly simplified"
-    assert "CGE_CORE_TARGET_VERSION = '0.8.0'" in app
+    assert "CGE_CORE_TARGET_VERSION = '0.9.0'" in app
     assert "from cge_core import StandardCGE" in app
     assert WHEEL_URL in app
     assert SOURCE_ARCHIVE not in app
@@ -165,7 +164,7 @@ def main():
         "EXP1",
         "scenario.tariff",
         "scenario.endowment",
-        "StandardCGE.from_sam",
+        ".from_sam(",
     ):
         assert required in app, required
 
@@ -185,7 +184,6 @@ def main():
 
     architecture = (ROOT / "docs/architecture.md").read_text(encoding="utf-8")
     assert "cge-core-v080-public.mmd" in architecture
-    assert "pycge-architecture.mmd" in architecture
 
     theory = (ROOT / "docs/theory/overview.md").read_text(encoding="utf-8")
     assert "standard-cge-theory.mmd" in theory

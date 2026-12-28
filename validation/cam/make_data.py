@@ -1,9 +1,22 @@
-"""Emit camcge base data (GAMS lib SEQ=81 / WB DRD290) as CGE-Core CSVs."""
+"""Write the data tables of the Cameroon model as the CSV files CGE-Core reads.
+
+The numbers below were typed from the published model: Condon, Dahl and
+Devarajan (1987), World Bank DRD Discussion Paper 290, and ``camcge.gms`` in
+the GAMS Model Library (SEQ=81).  The names of the tables and of their rows
+are those of the GAMS source.  A blank in a published table is a zero here.
+
+    python validation/cam/make_data.py
+
+writes ``io.csv``, ``imat.csv``, ``wdist.csv``, ``xle.csv`` and ``zz.csv`` into
+``cge_core/models/camcge/data``, after checking that the tables add up.
+"""
 import csv
 from pathlib import Path
-I = ["ag-subsist","ag-exp+ind","sylvicult","ind-alim","biens-cons",
+
+# Sectors and labour categories.
+SECTORS = ["ag-subsist","ag-exp+ind","sylvicult","ind-alim","biens-cons",
      "biens-int","cim-int","biens-cap","construct","services","publiques"]
-LC = ["rural","urban-unsk","urban-skil"]
+LABOUR_CATEGORIES = ["rural","urban-unsk","urban-skil"]
 io = {  # io[row][col] - input-output coefficients, blanks = 0
 "ag-subsist":{"ag-subsist":.03046,"ind-alim":.30266,"biens-cons":.00206,"services":.04120},
 "ag-exp+ind":{"ag-exp+ind":.01518,"ind-alim":.02043,"biens-cons":.01123,"biens-int":.00669},
@@ -38,7 +51,7 @@ xle = {
 "construct":[22.58400,28.46200,7.11600],"services":[121.20,125.8,61.96000],
 "publiques":[0,83.029,32.77100],
 }
-ZR = ["m0","e0","xd0","k","depr","rhoc","rhot","eta","pd0","tm0","itax","cles","gles","kio","dstr","dst","id"]
+ZZ_ROWS = ["m0","e0","xd0","k","depr","rhoc","rhot","eta","pd0","tm0","itax","cles","gles","kio","dstr","dst","id"]
 zz = {
 "m0":  [2.461,8.039,.023,17.961,37.062,138.57,49.616,134.72,0,74.439,0],
 "e0":  [4.594,125.07,22.337,23.451,5.864,101.33,10.501,3.838,0,81.626,0],
@@ -62,16 +75,17 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "cge_core" / "models" / "camcge
 
 
 def validate_source_tables():
-    """Validate the transcribed benchmark tables before writing any CSVs."""
-    ls0 = {l: sum(xle[i][k] for i in I) for k, l in enumerate(LC)}
+    """Check that the typed tables add up, and return the labour supply by category."""
+    ls0 = {category: sum(xle[i][k] for i in SECTORS)
+           for k, category in enumerate(LABOUR_CATEGORIES)}
     assert abs(ls0["rural"] - 2270.04) < 1e-6
     assert abs(ls0["urban-unsk"] - 515.064) < 1e-6
     assert abs(ls0["urban-skil"] - 132.515) < 1e-6
 
     pva0 = {
-        c: 1 - sum(io.get(r, {}).get(c, 0) for r in I)
-        - zz["itax"][I.index(c)]
-        for c in I
+        c: 1 - sum(io.get(r, {}).get(c, 0) for r in SECTORS)
+        - zz["itax"][SECTORS.index(c)]
+        for c in SECTORS
     }
     assert abs(pva0["ag-subsist"] - 0.94825) < 1e-4
 
@@ -79,7 +93,7 @@ def validate_source_tables():
     assert abs(sum(zz["gles"]) - 1) < 1e-9
     assert abs(sum(zz["kio"]) - 1) < 1e-9
 
-    for c in I:
+    for c in SECTORS:
         investment_column = (
             imat.get("ag-subsist", {}).get(c, 0)
             + imat["biens-cap"][c]
@@ -90,39 +104,39 @@ def validate_source_tables():
 
 
 def write_data(data_dir=DATA_DIR):
-    """Write CGE-Core CSV inputs and return the checked labor totals."""
+    """Write the five tables as CSV files and return the checked labour totals.
+
+    The first row and the first column of each file are labels.
+    """
     output_dir = Path(data_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    def wset(name, members):
-        # The engine's DataPortal set loader treats the first row as a header.
-        path = output_dir / f"set-{name}-.csv"
-        with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
-            writer.writerow([name])
-            writer.writerows([member] for member in members)
-
-    def wmat(name, header0, cols, rows, get):
-        path = output_dir / f"param-{name}-.csv"
-        with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
-            writer.writerow([header0] + cols)
+    def write_table(name, columns, rows, cell):
+        with (output_dir / f"{name}.csv").open("w", newline="", encoding="utf-8") as handle:
+            # Unix line ends on every platform, so that the files do not depend on
+            # the machine that wrote them.
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow([name.upper()] + columns)
             for row in rows:
-                writer.writerow([row] + [get(row, col) for col in cols])
+                writer.writerow([row] + [cell(row, column) for column in columns])
 
     ls0 = validate_source_tables()
-    wset("i", I)
-    wset("lc", LC)
-    wset("zrow", ZR)
-    wmat("io", "IO", I, I, lambda r, c: io.get(r, {}).get(c, 0))
-    wmat("imat", "IMAT", I, I, lambda r, c: imat.get(r, {}).get(c, 0))
-    wmat("wdist", "WDIST", LC, I, lambda r, c: wdist[r][LC.index(c)])
-    wmat("xle", "XLE", LC, I, lambda r, c: xle[r][LC.index(c)])
-    wmat("zz", "ZZ", I, ZR, lambda r, c: zz[r][I.index(c)])
+    write_table("io", SECTORS, SECTORS, lambda r, c: io.get(r, {}).get(c, 0))
+    write_table("imat", SECTORS, SECTORS, lambda r, c: imat.get(r, {}).get(c, 0))
+    write_table("wdist", LABOUR_CATEGORIES, SECTORS,
+                lambda r, c: wdist[r][LABOUR_CATEGORIES.index(c)])
+    write_table("xle", LABOUR_CATEGORIES, SECTORS,
+                lambda r, c: xle[r][LABOUR_CATEGORIES.index(c)])
+    write_table("zz", SECTORS, ZZ_ROWS, lambda r, c: zz[r][SECTORS.index(c)])
     return ls0
 
 
 def main():
+    """Regenerate the bundled tables; --help is read-only."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Regenerate the five Cameroon replication CSVs.")
+    parser.parse_args()
     ls0 = write_data()
     print(
         "data written; adding-up checks passed; ls0 =",

@@ -1,16 +1,9 @@
 # API reference
 
-## Practitioner entry points
+- {doc}`public` — the four models and the workflow: benchmark, scenario, result
+- {doc}`model-definitions` — the equations and calibration formulas of each model
+- {doc}`sam` — reading and checking a social accounting matrix
+- {doc}`ifpri` — the IFPRI model step by step
+- {doc}`support` — solver, errors, and helpers for Pyomo models
 
-- {doc}`public` — `SimpleCGE`, `StandardCGE`, `CamCGE`, `IFPRICGE`, benchmark/scenario/results
-- {doc}`sam` — SAM conversion and validation
-- {doc}`ifpri` — advanced IFPRI-specific API
-
-## Lower-level engine
-
-- {doc}`model-definitions` — model-definition classes
-- {doc}`datasets` — packaged example data
-- {doc}`engine` — `PyCGE` / engine-level implementation
-
-New application code should normally begin with a model-specific practitioner entry point.
-The lower-level API remains supported for advanced inspection and validation.
+New code should begin with one of the four model classes.
