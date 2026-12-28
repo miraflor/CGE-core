@@ -95,18 +95,18 @@ The raw system is over-determined by one equation because Walras' law makes
 one market-clearing condition dependent on the others plus the agents' budget
 constraints.
 
-Dropping one admissible market-clearing equation with
+The closure of `StandardCGE` drops the market equation of the numeraire
+factor, `eqpf["LAB"]`:
 
 ```python
-cge.model_drop_redundant("eqpf", "LAB")
+def apply_closure(self, m):
+    m.pf[self.numeraire].fix()
+    m.eqpf[self.numeraire].deactivate()
 ```
 
-gives a square system with zero degrees of freedom. The dropped factor market
-still clears at the solution and is checked by the test suite.
-
-The standard model declares `eqpf` and `eqpqd` as admissible redundant
-market-clearing families. One scalar market-clearing condition is dropped in
-a solve; arbitrary behavioural equations are not valid closure choices.
+This gives a square system with zero degrees of freedom. The dropped factor
+market still clears at the solution, and the test suite checks that it does.
+Another factor can be the numeraire: `StandardCGE.from_sam(path, numeraire="CAP")`.
 
 ## Calibration
 

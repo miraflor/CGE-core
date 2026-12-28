@@ -28,9 +28,8 @@ economy = StandardCGE.from_sam(
 base = economy.solve()
 ```
 
-`from_sam()` validates and converts the accounting table into the internal dataset expected
-by the Standard CGE model. A balanced SAM is necessary, but it does not by itself guarantee
-that every empirical SAM matches the Hosoe model's structural assumptions.
+`from_sam()` reads the accounting table and checks it: the table must be square, every cell must be a number, and every account must balance. A balanced SAM is necessary, but it does not by itself guarantee that every empirical SAM matches the Hosoe model's structural assumptions. Single flows may be zero; the totals that calibration divides by may not. [Using your own SAM](../own_sam.md) lists both groups.
 
-If a temporary internal dataset is created, `StandardCGE` manages its lifecycle. For
-long-running applications, it may also be used as a context manager.
+The model is calibrated directly from the table. No intermediate files are written.
+
+The price of one factor is fixed at 1 as the numeraire. The default is the factor labelled `LAB`. If your SAM has no factor with that label, name the numeraire yourself: `StandardCGE.from_sam("country_sam.csv", factors=["WORK", "CAP"], numeraire="WORK", ...)`.

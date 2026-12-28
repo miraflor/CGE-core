@@ -24,8 +24,11 @@ and the exchange rate then adjust together.
 Useful quantities to inspect include:
 
 ```python
-for component in ["M", "D", "Q", "Z", "pq", "pm", "epsilon"]:
+for component in ["M", "D", "Q", "Z", "pq", "pm"]:
     print(component, base.value(component, "BRD"), result.value(component, "BRD"))
+
+# The exchange rate has no index.
+print("epsilon", base.value("epsilon"), result.value("epsilon"))
 ```
 
 For a proportional tariff cut instead of abolition:

@@ -14,12 +14,12 @@ way to work:
   runnable code, and outputs.
 - **{doc}`getting-started/quickstart`** — the shortest complete Standard CGE experiment.
 - **{doc}`tutorials/colab-notebooks`** — the browser-based course.
-- **{doc}`architecture`** — the public v0.8 architecture and the lower-level PyCGE engine.
+- **{doc}`architecture`** — how the workflow and the four models fit together.
 - **{doc}`theory/overview`** — the economic structure and interactive Mermaid diagrams.
 - **{doc}`validation/overview`** — Hosoe/GAMS, IFPRI, and CAMCGE evidence.
 - **{doc}`api/index`** — Python API reference.
 
-## The v0.8 practitioner workflow
+## The practitioner workflow
 
 ```python
 from cge_core import StandardCGE
@@ -53,15 +53,9 @@ equilibrium conditions are satisfied.
 
 The shared surface is a workflow, not a claim that these models have the same equations.
 
-## Advanced lower-level API
+## Looking inside a model
 
-For `SimpleCGE`, `StandardCGE`, and `CamCGE`, the `CGE → Equilibrium → Scenario → Result`
-lifecycle sits above `CoreEngine` and the retained lower-level `PyCGE` engine. `IFPRICGE`
-uses its own IFPRI-specific equilibrium/scenario/result adapter while sharing the same Pyomo
-and solver boundary.
-
-These are intentional advanced implementation distinctions; new practitioner material
-should still start with the four model-specific entry points above.
+All four models run through the same code: `Economy → Equilibrium → Scenario → Result`, in `cge_core/workflow.py`. Each model is a folder with one file of calibration formulas, one file of equations, and one file that declares every symbol with its meaning. `.raw` gives the Pyomo model of any benchmark, scenario or result. See {doc}`architecture`.
 
 ```{note}
 CGE-Core is an independent project. It is not affiliated with or endorsed by the

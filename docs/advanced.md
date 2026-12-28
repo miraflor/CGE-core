@@ -1,47 +1,72 @@
-# Advanced and internals
+# Advanced use
 
-Most policy users should not need this page.
+Most policy users will not need this page.
 
-## Raw Pyomo access
+## The Pyomo model
 
-High-level states expose their underlying model for inspection:
+A benchmark, a scenario and a result each give access to their Pyomo model:
 
 ```python
 base.raw
+scenario.raw
 result.raw
 ```
 
-Use `value()`, `summary()` and `compare()` for stable downstream reads; use `raw` when you intentionally need model-level inspection.
-
-## Retained lower-level API
+Use `value()`, `summary()` and `compare()` for ordinary reading. They return the numbers as they were when the model was solved. Use `raw` when you need the model itself, for example to look at one equation. `scenario.raw` is the model that the scenario changes and solves. `result.raw` is a copy made when the scenario was solved, so it stays as it was.
 
 ```python
-from cge_core import CGE, PyCGE, example_data
-from cge_core.models import StdCGE
+base.raw.eqpzs["BRD"].pprint()
 ```
 
-For SimpleCGE, StandardCGE, and CamCGE, the generic `CGE → Equilibrium → Scenario → Result` workflow sits above `CoreEngine`, which in turn subclasses the retained `PyCGE` engine. These layers remain escape hatches for debugging, validation, and engine development.
+## Building a model without solving it
 
-IFPRI has its own advanced API under `cge_core.models.ifpri`; it shares the Pyomo/solver boundary without being routed through `CoreEngine`.
+```python
+from cge_core import StandardCGE
+from cge_core.pyomo_tools import degrees_of_freedom, equation_residuals
 
-New tutorials use the model façades instead.
+economy = StandardCGE.example()
+model = economy.build()            # every variable at its base-year value
+economy.apply_closure(model)       # numeraire fixed, redundant equation dropped
 
-## Solver override
+degrees_of_freedom(model)          # 0: as many unknowns as equations
+equation_residuals(model)          # how far each equation is from holding
+```
 
-Ordinary use is simply:
+## Changing the closure
+
+A closure states which variables are given. To exchange a given variable for a solved one, both must be variables of the model. Fix the first and release the second, so that the model keeps as many unknowns as equations:
+
+```python
+from cge_core import IFPRICGE
+
+base = IFPRICGE.synthetic().solve()
+
+scenario = base.scenario("fixed exchange rate")
+scenario.set("EXR", None, 1.1)      # the exchange rate is now given
+scenario.raw.FSAV.unfix()           # foreign saving is now solved by the model
+result = scenario.solve()
+```
+
+`scenario.set()` on a variable fixes it. `scenario.unfix()` releases only a variable that the same scenario fixed, so releasing a variable that the closure of the model fixed is done on `scenario.raw`, as above. If the exchange leaves the model with more or fewer unknowns than equations, `scenario.solve()` reports it before the solver runs.
+
+A quantity that a model declares as a parameter cannot become an unknown in this way. The standard model declares foreign saving as a parameter, for example. Such a change belongs in the model definition.
+
+## IFPRI, step by step
+
+`cge_core.models.ifpri` also offers the steps of the IFPRI model one at a time: read the data, calibrate, build, close, solve, and compare with reference values. See {doc}`IFPRI`.
+
+## Choosing the solver
+
+Ordinary use is:
 
 ```python
 base = StandardCGE.example().solve()
 ```
 
-An advanced reproducibility run may request a backend explicitly:
+A solver can be named, for example to reproduce a result exactly:
 
 ```python
 base = StandardCGE.example().solve(solver="ipopt")
 ```
 
-Use `cge doctor` to inspect what CGE-Core detects.
-
-## Why the public layer exists
-
-The public API encodes recurring software decisions—model construction, model-owned closure, counterfactual isolation, result inspection and solver selection—so practitioner code can expose the economic decisions instead of repeating framework plumbing. The implementation is allowed to differ by model family when those differences are economically meaningful.
+`cge doctor` shows which solver CGE-Core finds on your machine.

@@ -1,34 +1,21 @@
 # Modelling workflow
 
-## Practitioner workflow
+## The steps
 
-All bundled families expose the same modelling idea:
+Every bundled model is used in the same way:
 
 ```text
 choose a model
     ↓
-solve benchmark
+solve the benchmark
     ↓
-create policy scenario
+create a scenario
     ↓
-apply economic shock / named scenario
+apply a shock, or a recorded experiment
     ↓
-solve counterfactual
+solve the counterfactual
     ↓
-inspect and compare results
-```
-
-For the Hosoe Simple, Hosoe Standard, and CAMCGE families this is implemented by the generic
-v0.8 workflow:
-
-```text
-model façade
-    ↓
-protected Equilibrium
-    ↓
-independent Scenario
-    ↓
-Result snapshot
+read and compare results
 ```
 
 Example:
@@ -45,53 +32,37 @@ result = scenario.solve()
 result.compare(base)
 ```
 
-IFPRI keeps the same practitioner sequence through model-specific types and named scenarios:
+The IFPRI model has recorded experiments. Run one with `experiment`. `scenario` only gives a label to a scenario of your own, and it refuses the name of a recorded experiment:
 
 ```python
 from cge_core import IFPRICGE
 
 base = IFPRICGE.synthetic().solve()
-result = base.scenario("TARCUT1").solve()
+result = base.experiment("TARCUT1").solve()
 ```
 
-Internally this path uses `IFPRIEquilibrium`, `IFPRIScenario`, and `IFPRIResult` plus the
-IFPRI calibration and closure machinery. It is intentionally separate from the generic
-`CGE` / `CoreEngine` path.
+All models run through the same code, `cge_core/workflow.py`.
 
 ## Why solve the benchmark first?
 
-Calibration reconstructs model parameters and verifies that the benchmark data are
-consistent with the model's equilibrium structure. The benchmark is therefore the reference
-state against which a counterfactual is interpreted.
+Calibration computes the parameters of the model from the base-year data. Solving the benchmark confirms that the model reproduces those data. The benchmark is then the state with which a counterfactual is compared.
 
-## Why is a generic scenario a clone?
+## Why is a scenario a copy?
 
-For SimpleCGE, StandardCGE, and CamCGE, a policy experiment must not mutate the benchmark or
-another policy experiment. v0.8 therefore creates one independent concrete model clone per
-generic scenario. Multiple counterfactuals can coexist.
-
-IFPRI instead constructs its named scenario model through the IFPRI-specific scenario
-builder using the benchmark dataset and calibration. The user-facing economic idea is the
-same even though the internal mechanism differs.
+An experiment must not change the benchmark or another experiment. `base.scenario(name)` therefore copies the solved benchmark model. Several scenarios of one benchmark can exist at the same time, and each starts from the benchmark solution.
 
 ## Closure
 
-Closure is model-owned, not a universal framework default.
+The closure states which variables are given and which equation Walras' law makes redundant. Each model defines its own closure in the method `apply_closure` of its `model.py`:
 
-- SimpleCGE, StandardCGE, and CamCGE declare canonical closure metadata through their model
-  configuration and `ModelSpec`.
-- IFPRICGE retains IFPRI-specific macro closure and named scenario machinery.
+- `SimpleCGE` and `StandardCGE` fix the price of one factor (the numeraire, labour by default) and drop the market equation of that factor.
+- `CamCGE` fixes the saving rate of households and drops the current account equation.
+- `IFPRICGE` fixes the consumer price index, foreign saving, investment and government consumption. It keeps every equation and lets the solver make the saving-investment imbalance as small as possible. See `cge_core/models/ifpri/closure.py`.
 
-This removes routine numeraire and redundant-equation bookkeeping from ordinary user code
-without pretending closure is economically unimportant.
-
-Advanced users can still work through lower-level or model-specific APIs when closure itself
-is the object of research.
+`base.closure` gives the closure of a solved model in one sentence.
 
 ## Results
 
-For the generic Simple/Standard/CAMCGE path, `Result` is an immutable numerical snapshot of
-a successful solve. Use `value()`, `summary()`, and `compare()` for ordinary analysis.
-`.raw` is available when direct Pyomo access is genuinely needed.
+A `Result` holds the numbers of a successful solve. They do not change if the scenario is changed and solved again. Use `value()`, `summary()` and `compare()` to read them. `.raw` gives the Pyomo model when you need it.
 
-IFPRI provides corresponding `IFPRIResult` methods over its model-specific solved state.
+`compare()` warns when the two solutions do not measure prices in the same unit, for example after a change of the numeraire. {doc}`theory/closure` explains this.

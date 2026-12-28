@@ -1,5 +1,4 @@
-"""Hosoe Simple CGE model family."""
-from .api import SimpleCGE
-from .model import SplModelDef
-SplCGE = SplModelDef
-__all__ = ["SimpleCGE", "SplCGE", "SplModelDef"]
+"""The simple closed-economy CGE model (Hosoe, Gasawa and Hashimoto 2010, ch. 3-4)."""
+from .model import SimpleCGE, build
+
+__all__ = ["SimpleCGE", "build"]

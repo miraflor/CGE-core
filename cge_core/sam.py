@@ -1,187 +1,230 @@
-# -*- coding: utf-8 -*-
-r"""Build CGE-Core datasets from a single social accounting matrix.
+"""Read a social accounting matrix and check that a model can use it.
 
-The bundled examples read a directory of four CSVs: ``param-sam-.csv``
-plus ``set-i-.csv`` (goods), ``set-h-.csv`` (factors), and ``set-u-.csv``
-(all SAM accounts). For a real-country SAM -- e.g. a Philippine SAM with
-its own sector list -- writing the set files by hand is error-prone. This
-module derives them from the SAM itself: the user names the factor
-accounts and the institutional accounts, and every remaining account is a
-good.
+A social accounting matrix (SAM) is a square table of an economy's payments in
+one year.  Every account (a good, a factor, the household, the government ...)
+appears once as a row and once as a column.  The cell in row ``r`` and column
+``c`` is the amount account ``c`` pays to account ``r``.  Because every payment
+is someone's receipt, each account's row total equals its column total.
 
-Combined with the ``accounts=`` mapping on the model-definition classes
-(which relabels the institutional accounts the equations read, e.g.
-``HOH`` -> ``HH``), this lets a balanced SAM with the standard-model
-account *structure* -- activities, factors, one household, government,
-an indirect-tax row, a tariff row, investment, and rest-of-world -- be
-loaded without editing model code. The benchmark flows used in ratios,
-CES/CET powers, and Cobb-Douglas calibration must also satisfy the
-reference model's nonzero/positivity assumptions.
+The file format is a CSV whose first row and first column hold the account
+labels::
 
-Example::
-
-    from cge_core import CGE, sam
-    from cge_core.models import StdCGE
-
-    accounts = dict(hoh='HH', gov='GOVT', inv='SAV-INV',
-                    ext='ROW', idt='ITAX', trf='TARIFF')
-    sam.build_dataset('ph_sam.csv', 'ph_data_dir',
-                           factors=['CAP', 'LAB'],
-                           institutions=accounts.values())
-    model = CGE(model=StdCGE(accounts=accounts), data='ph_data_dir')
-
-Provenance: new in CGE-Core v0.3.0; developed through an AI-assisted
-workflow directed and reviewed by James Matthew Miraflor (2026), project
-lead and maintainer. Not part of the original NIST PyCGE.
+    U,BRD,MLK,CAP,LAB,HOH
+    BRD,0,0,0,0,15
+    MLK,0,0,0,0,35
+    CAP,5,20,0,0,0
+    LAB,10,15,0,0,0
+    HOH,0,0,25,25,0
 """
-from __future__ import annotations
-
 import csv
-import shutil
+import math
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence, Tuple, Union
 
-from cge_core._pycge import DataValidationError, PyCGE
+import pandas as pd
 
-PathLike = Union[str, "Path"]
+from cge_core.errors import DataValidationError
+
+#: Largest accepted difference between an account's row and column totals,
+#: relative to the size of those totals.
+BALANCE_TOLERANCE = 1e-8
 
 
-def read_sam(path: PathLike) -> Tuple[List[str], Dict[Tuple[str, str], float]]:
-    r"""Read and validate a SAM CSV.
+def read_sam(path, tolerance=BALANCE_TOLERANCE):
+    """Read a SAM from a CSV file and return it as a checked table.
 
-    The file is validated with the same structural checks the engine
-    applies (square, unique labels, finite numeric cells, balanced row
-    and column totals), then parsed.
+    Returns a ``pandas.DataFrame`` indexed by account label on both axes, so
+    ``table.at["LAB", "BRD"]`` is the payment of sector BRD to labour.
 
-    Args:
-        path (str or Path): path to a SAM CSV whose first row and first
-            column carry the account labels.
-
-    Returns:
-        (labels, cells) (tuple): ``labels`` is the account list in file
-            order; ``cells`` maps ``(row_label, column_label)`` to the
-            numeric value.
-
-    Raises:
-        DataValidationError: if the file fails structural validation.
+    Raises ``DataValidationError`` if the file is not a square table of finite
+    numbers with matching, unique labels, or if any account does not balance.
     """
     path = Path(path)
-    PyCGE._validate_sam_csv(path)
-    with path.open(newline="", encoding="utf-8-sig") as handle:
-        rows = [row for row in csv.reader(handle)
-                if any(cell.strip() for cell in row)]
+    rows = _nonblank_rows(path)
+    columns, row_names = _account_labels(rows)
+    matrix = [
+        _numeric_row(row_name, cells, columns)
+        for row_name, cells in zip(row_names, (row[1:] for row in rows[1:]))
+    ]
+    table = pd.DataFrame(matrix, index=row_names, columns=columns, dtype=float)
+    check_balanced(table, tolerance)
+    return table
+
+
+def _nonblank_rows(path):
+    """Return the rows of the CSV file, ignoring completely blank lines."""
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    except OSError as exc:
+        raise DataValidationError(f"Could not read SAM file: {path}") from exc
+    if len(rows) < 2 or len(rows[0]) < 2:
+        raise DataValidationError(f"SAM file is empty or malformed: {path}")
+    return rows
+
+
+def _account_labels(rows):
+    """Return (column labels, row labels) after checking they describe a square table."""
     columns = [cell.strip() for cell in rows[0][1:]]
-    cells: Dict[Tuple[str, str], float] = {}
-    labels: List[str] = []
-    for row in rows[1:]:
-        row_name = row[0].strip()
-        labels.append(row_name)
-        for column_name, cell in zip(columns, row[1:]):
-            cells[(row_name, column_name)] = float(cell)
-    return labels, cells
+    row_names = [row[0].strip() for row in rows[1:]]
+    _check_labels(row_names, columns)
+    if any(len(row) != len(columns) + 1 for row in rows[1:]):
+        raise DataValidationError("Every SAM row must have the same number of cells.")
+    return columns, row_names
 
 
-def derive_sets(path: PathLike,
-                factors: Sequence[str],
-                institutions: Iterable[str]) -> Tuple[List[str], List[str]]:
-    r"""Split a SAM's accounts into goods, factors, and institutions.
+def _check_labels(row_labels, column_labels):
+    """Raise ``DataValidationError`` unless rows and columns have the same unique labels.
 
-    Every account that is neither a factor nor an institution is a good
-    (an activity/commodity in the standard model's one-to-one mapping).
-
-    Args:
-        path (str or Path): path to the SAM CSV.
-        factors (sequence of str): labels of the factor accounts
-            (e.g. ``['CAP', 'LAB']``).
-        institutions (iterable of str): labels of the institutional
-            accounts -- for the standard model, the household,
-            government, investment, external, indirect-tax, and tariff
-            accounts.
-
-    Returns:
-        (goods, factors) (tuple of list): goods in SAM order, and the
-            factor list in SAM order.
-
-    Raises:
-        DataValidationError: if any named factor or institution is
-            missing from the SAM, or no goods remain.
+    Every account appears once as a row and once as a column, so the two
+    lists must name the same accounts, each of them once.
     """
-    labels, _ = read_sam(path)
-    label_set = set(labels)
-    factors = list(factors)
-    institutions = list(institutions)
+    for label in (*row_labels, *column_labels):
+        if not isinstance(label, str):
+            raise DataValidationError(f"SAM account label {label!r} is not text.")
+    if not all(label.strip() for label in (*row_labels, *column_labels)):
+        raise DataValidationError("SAM account labels cannot be empty.")
+    if len(set(column_labels)) != len(column_labels) or len(set(row_labels)) != len(row_labels):
+        raise DataValidationError("SAM row and column labels must be unique.")
+    if set(row_labels) != set(column_labels):
+        raise DataValidationError(
+            "SAM must be square with the same account labels on rows and columns."
+        )
 
+
+def _numeric_row(row_name, cells, columns):
+    """Return one row of the table as floats, naming the cell that is not a number."""
+    numbers = []
+    for column_name, cell in zip(columns, cells):
+        try:
+            amount = float(cell)
+        except ValueError as exc:
+            raise DataValidationError(
+                f"SAM[{row_name},{column_name}] is not numeric: {cell!r}"
+            ) from exc
+        if not math.isfinite(amount):
+            raise DataValidationError(f"SAM[{row_name},{column_name}] is not finite.")
+        numbers.append(amount)
+    return numbers
+
+
+def check_balanced(table, tolerance=BALANCE_TOLERANCE):
+    """Raise ``DataValidationError`` unless every account's receipts equal its payments.
+
+    An unbalanced SAM cannot be reproduced by any equilibrium, so it is
+    rejected before a model is built from it.  The imbalance of an account is
+    measured relative to the size of its totals, so the same tolerance suits a
+    SAM in units and a SAM in billions.
+
+    The table itself is checked first, because a table that a program builds
+    can have the faults that ``read_sam`` finds in a file: labels that do not
+    match, or cells that are not finite numbers.
+    """
+    _check_is_a_table(table)
+    _check_labels(list(table.index), list(table.columns))
+    tolerance = _checked_tolerance(tolerance)
+    for account in table.index:
+        for column, amount in table.loc[account].items():
+            _check_cell(account, column, amount)
+
+    receipts = {account: sum(float(x) for x in table.loc[account, :]) for account in table.index}
+    payments = {account: sum(float(x) for x in table.loc[:, account]) for account in table.index}
+    imbalance = {account: receipts[account] - payments[account] for account in table.index}
+    # Finite cells can still add up to more than a floating-point number holds.
+    totals = (*receipts.values(), *payments.values(), *imbalance.values())
+    if not all(math.isfinite(total) for total in totals):
+        raise DataValidationError("SAM totals or imbalances are not finite.")
+
+    relative = {
+        account: abs(imbalance[account])
+        / max(1.0, abs(receipts[account]), abs(payments[account]))
+        for account in table.index
+    }
+    worst = max(relative, key=relative.get)
+    if relative[worst] > tolerance:
+        raise DataValidationError(
+            f"SAM is not balanced: account {worst!r} has row minus column total "
+            f"{imbalance[worst]:.12g} (relative imbalance {relative[worst]:.12g})."
+        )
+
+
+def _check_is_a_table(table):
+    """Raise ``DataValidationError`` unless ``table`` is a DataFrame with at least one account."""
+    if not isinstance(table, pd.DataFrame):
+        raise DataValidationError(
+            f"A SAM must be a pandas DataFrame; got {type(table).__name__}.")
+    if table.empty:
+        raise DataValidationError("The SAM is empty.")
+
+
+def _checked_tolerance(tolerance):
+    """Return the balance tolerance as a float, or raise ``DataValidationError``.
+
+    It must be a finite number that is zero or larger.
+    """
+    message = f"The SAM tolerance must be a finite number, zero or larger; got {tolerance!r}."
+    try:
+        tolerance = float(tolerance)
+    except (TypeError, ValueError) as exc:
+        raise DataValidationError(message) from exc
+    if not math.isfinite(tolerance) or tolerance < 0:
+        raise DataValidationError(message)
+    return tolerance
+
+
+def _check_cell(row, column, amount):
+    """Raise ``DataValidationError`` unless one cell of the table is a finite number."""
+    if not isinstance(amount, (int, float)) and not pd.api.types.is_number(amount):
+        raise DataValidationError(f"SAM[{row},{column}] is not numeric.")
+    try:
+        finite = math.isfinite(amount)
+    except (TypeError, ValueError, OverflowError):
+        # A complex number, or an integer too large for a floating-point number.
+        finite = False
+    if not finite:
+        raise DataValidationError(f"SAM[{row},{column}] is not finite.")
+
+
+def split_accounts(table, factors, institutions):
+    """Sort the accounts of a SAM into goods and factors.
+
+    The caller names the factor accounts and the institutional accounts
+    (household, government, tax accounts ...).  Every remaining account is a
+    good.  Returns ``(goods, factors)``, both in the order of the SAM's rows.
+
+    Raises ``DataValidationError`` if a named account is missing, is named
+    twice, or if no goods remain.
+    """
+    factors, institutions = list(factors), list(institutions)
+    if any(not isinstance(label, str) or not label.strip() for label in factors + institutions):
+        raise DataValidationError("Account labels must be non-empty strings.")
     if len(set(factors)) != len(factors):
         raise DataValidationError("Factor account labels must be unique.")
     if len(set(institutions)) != len(institutions):
         raise DataValidationError(
-            "Institutional account labels must be unique."
+            "Institutional account labels must be unique; one SAM account cannot "
+            "fill two economic roles."
         )
-
-    missing = [a for a in [*factors, *institutions] if a not in label_set]
+    accounts = list(table.index)
+    missing = [label for label in factors + institutions if label not in accounts]
     if missing:
         raise DataValidationError(
             f"Accounts named but not present in the SAM: {missing}. "
-            f"SAM accounts are: {labels}.")
+            f"SAM accounts are: {accounts}."
+        )
     overlap = set(factors) & set(institutions)
     if overlap:
         raise DataValidationError(
-            f"Accounts listed as both factor and institution: "
-            f"{sorted(overlap)}.")
-
-    excluded = set(factors) | set(institutions)
-    goods = [a for a in labels if a not in excluded]
+            f"Accounts listed as both factor and institution: {sorted(overlap)}."
+        )
+    goods = [label for label in accounts if label not in factors and label not in institutions]
     if not goods:
         raise DataValidationError(
-            "No goods accounts remain after removing factors and "
-            "institutions.")
-    ordered_factors = [a for a in labels if a in set(factors)]
-    return goods, ordered_factors
+            "No goods accounts remain after removing factors and institutions."
+        )
+    return goods, [label for label in accounts if label in factors]
 
 
-def _write_set(path: Path, name: str, members: Sequence[str]) -> None:
-    """Write a one-column Pyomo set CSV: header ``name``, one row each."""
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
-        writer.writerow([name])
-        for member in members:
-            writer.writerow([member])
-
-
-def build_dataset(sam_path: PathLike,
-                  out_dir: PathLike,
-                  factors: Sequence[str],
-                  institutions: Iterable[str]) -> Path:
-    r"""Turn a single SAM CSV into a directory loadable by ``model_data``.
-
-    Writes ``set-i-.csv`` (goods), ``set-h-.csv`` (factors),
-    ``set-u-.csv`` (all accounts) and copies the SAM to
-    ``param-sam-.csv`` in ``out_dir``.
-
-    Args:
-        sam_path (str or Path): path to the SAM CSV.
-        out_dir (str or Path): destination directory (created if
-            missing).
-        factors (sequence of str): factor account labels.
-        institutions (iterable of str): institutional account labels;
-            for the standard model, pass the six values of the
-            ``accounts`` mapping given to ``StdCGE`` (household,
-            government, investment, external, indirect tax, tariff).
-
-    Returns:
-        out_dir (Path): the populated directory.
-
-    Raises:
-        DataValidationError: from :func:`derive_sets` / SAM validation.
-    """
-    sam_path = Path(sam_path)
-    out_dir = Path(out_dir)
-    goods, ordered_factors = derive_sets(sam_path, factors, institutions)
-    labels, _ = read_sam(sam_path)
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    _write_set(out_dir / "set-i-.csv", "i", goods)
-    _write_set(out_dir / "set-h-.csv", "h", ordered_factors)
-    _write_set(out_dir / "set-u-.csv", "u", labels)
-    shutil.copyfile(sam_path, out_dir / "param-sam-.csv")
-    return out_dir
+def cells(table):
+    """Return the SAM as ``{(row, column): amount}``, the form a Pyomo parameter takes."""
+    return {(row, column): float(table.at[row, column])
+            for row in table.index for column in table.columns}

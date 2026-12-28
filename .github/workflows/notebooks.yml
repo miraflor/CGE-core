@@ -1,24 +1,15 @@
+# Run the seven notebooks of the course on every push and pull request to main.
+#
+# The notebooks run against the wheel that is built from this commit, as they
+# run for a user who has installed the package.
+
 name: notebook execution
 
 on:
   push:
     branches: [main]
-    paths:
-      - "cge_core/**"
-      - "cam/**"
-      - "notebooks/**"
-      - "pyproject.toml"
-      - ".github/workflows/notebooks.yml"
-      - ".github/workflows/release.yml"
   pull_request:
     branches: [main]
-    paths:
-      - "cge_core/**"
-      - "cam/**"
-      - "notebooks/**"
-      - "pyproject.toml"
-      - ".github/workflows/notebooks.yml"
-      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 jobs:
@@ -44,6 +35,9 @@ jobs:
           python -m pip install dist/*.whl
           python -m pip install nbclient nbformat ipykernel
 
+      # Each notebook begins with a cell that installs CGE-Core from the internet.
+      # That cell is replaced, so that the wheel of this commit is the one that runs.
+      # The first error in a notebook fails the job.
       - name: Execute every canonical notebook from installed wheel
         run: |
           python - <<'PY'

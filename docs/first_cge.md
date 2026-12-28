@@ -28,13 +28,13 @@ base.value("pf", "LAB")     # labor-factor price / numeraire
 
 ## Closure is part of the model
 
-A CGE needs a numeraire price and, because of Walras' law, one redundant market-clearing condition is omitted. In v0.8.0 the bundled model declares its canonical closure, so the learner does not have to remember engine calls simply to get started.
+A CGE needs a numeraire price and, because of Walras' law, one redundant market-clearing condition is omitted. The bundled model declares its closure, so you do not have to state it before the first solve.
 
 ```python
 base.closure
 ```
 
-That convenience does not make closure irrelevant. It makes it explicit model metadata that can be inspected and documented.
+`base.closure` is one sentence that names the variables the model treats as given. The closure remains an economic assumption of the model. Its exact steps are the lines of `apply_closure` in `cge_core/models/standard/model.py`.
 
 ## The next step
 

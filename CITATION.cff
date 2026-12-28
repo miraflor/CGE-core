@@ -15,8 +15,7 @@ contact:
     email: jbmiraflor@up.edu.ph
     affiliation: "Scientific Computing Laboratory, Department of Computer Science, University of the Philippines Diliman"
 
-version: "0.8.0"
-date-released: "2026-08-30"
+version: "0.9.0"
 repository-code: "https://github.com/miraflor/CGE-core"
 license: MIT
 

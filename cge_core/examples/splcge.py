@@ -1,37 +1,16 @@
-# -*- coding: utf-8 -*-
-"""
-Simple CGE Example (Hosoe Ch. 3-4) -- closed economy benchmark solve.
+"""The simple CGE model: solve the benchmark and print output, consumption and utility.
 
-Demonstrates the lower-level CGE-Core workflow:
-    configure -> solve benchmark -> inspect values
-
-Requires a local NLP solver ('ipopt' executable or 'cyipopt'); the
-example detects whichever is available.
-
-Run with:
     python -m cge_core.examples.splcge
 """
-import logging
+from cge_core import SimpleCGE
 
-from cge_core import CGE, example_data
-from cge_core.examples._solver import detect_solver
-from cge_core.models import SplCGE
-
-DATA_DIR = example_data("splcge")
 GOODS = ("BRD", "MLK")
 
 
 def main(solver=None):
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    solver = solver or detect_solver()
-    print("Using solver: %s" % solver)
-
-    model = CGE(model=SplCGE(), data=DATA_DIR)
-    benchmark = model.solve_benchmark(
-        numeraire=("pf", "LAB"),
-        redundant=("eqpf", "LAB"),
-        solver=solver,
-    )
+    """Solve the benchmark and print its main numbers."""
+    benchmark = SimpleCGE.example(solver=solver).solve()
+    print("Using solver: %s" % benchmark.summary()["solver"][0])
 
     print("\n=== BENCHMARK EQUILIBRIUM ===")
     for good in GOODS:

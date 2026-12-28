@@ -1,7 +1,10 @@
-# -*- coding: utf-8 -*-
-"""Inspect the external IFPRI test dataset without solving a model."""
-from __future__ import annotations
+"""Read and calibrate the IFPRI test economy, and check it, without solving anything.
 
+The data file ``test.dat`` is not part of CGE-Core.  Set the environment
+variable ``IFPRI_SOURCE_DIR`` to the folder that holds your copy.
+
+    python -m cge_core.examples.ifpri_inspect
+"""
 from cge_core.models.ifpri import (
     IfpriDataError,
     build_ifpri_benchmark_model,
@@ -12,7 +15,8 @@ from cge_core.models.ifpri import (
 )
 
 
-def main() -> int:
+def main():
+    """Print a description of the data and of the checks they pass.  Return 0 on success."""
     try:
         dataset = load_ifpri_test_data()
     except IfpriDataError as exc:

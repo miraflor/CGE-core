@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cge-core"
-version = "0.8.0"
+version = "0.9.0"
 description = "A practitioner-first, Pyomo-based CGE modelling system with validated Hosoe, IFPRI, and CAMCGE implementations"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.9"
@@ -38,7 +38,6 @@ classifiers = [
 dependencies = [
     "pyomo>=6.0,<6.10; python_version < '3.10'",
     "pyomo>=6.0; python_version >= '3.10'",
-    "dill>=0.3",
     "pandas>=1.3",
     "amplpy>=0.16,<1",
 ]
@@ -76,7 +75,8 @@ include = ["cge_core*"]
 
 [tool.setuptools.package-data]
 cge_core = [
-    "data/*/*.csv",
+    "models/simple/sam.csv",
+    "models/standard/sam.csv",
     "models/camcge/data/*.csv",
     "experimental/spec/examples/*.cge.md",
 ]

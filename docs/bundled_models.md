@@ -1,6 +1,6 @@
 # Choose a bundled model
 
-CGE-Core 0.8.0 gives four model families a similar practitioner workflow while preserving their different economics and, where appropriate, different internal execution paths.
+CGE-Core gives four model families the same workflow while keeping their different economics: each model has its own data, equations and closure.
 
 | Model | Best used for | Important boundary |
 |---|---|---|
@@ -32,7 +32,7 @@ from cge_core import CamCGE
 base = CamCGE.example().solve()
 ```
 
-CAMCGE keeps its own savings-driven closure (`mps` fixed, `caeq` redundant). It is not silently converted to the Hosoe closure simply to fit the same façade.
+CAMCGE has its own closure: the saving rate `mps` is fixed, so saving determines investment, and the current account equation `caeq` is the redundant one.
 
 ## IFPRICGE
 
@@ -41,4 +41,4 @@ from cge_core import IFPRICGE
 base = IFPRICGE.synthetic().solve()
 ```
 
-Named scenarios include `TARCUT1`, `TARCUT2`, `FSAVINCR`, `PWMINCR`, and `DEVAL`. Their meaning depends on the IFPRI macro closure, so they are intentionally model-specific rather than generic policy toggles. `IFPRICGE` therefore uses IFPRI-specific equilibrium/scenario/result classes rather than the generic `CGE → Equilibrium → Scenario → Result` implementation.
+Named scenarios include `TARCUT1`, `TARCUT2`, `FSAVINCR`, `PWMINCR`, and `DEVAL`. Some of them change the macro closure as well as a parameter, so each is defined in full in `cge_core/models/ifpri/scenarios.py`. `base.experiment("TARCUT1")` applies the experiment of that name.

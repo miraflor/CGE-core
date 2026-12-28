@@ -30,13 +30,13 @@ one price is chosen as numeraire.
 
 | OG-Core role | OG-Core interface | CGE-Core public interface |
 | --- | --- | --- |
-| Model specification | `Specifications` plus model modules | `StdCGE` / `SplCGE` model definition passed to `CGE` |
-| Benchmark solution | `SS.run_SS(p)` | `CGE.solve_benchmark(...)` |
+| Model specification | `Specifications` plus model modules | `StandardCGE` / `SimpleCGE`, built from a SAM |
+| Benchmark solution | `SS.run_SS(p)` | `economy.solve()` |
 | Reform specification | `Specifications.update_specifications(...)` | `benchmark.scenario(...)` then `Scenario.set(...)` |
 | Counterfactual solution | `SS.run_SS(...)` or transition machinery | `Scenario.solve()` |
 | Read outputs | dictionaries / output utilities | `Equilibrium.value(...)`, `Result.value(...)`, `Result.objective` |
 | Compare reform with reference | output tables / plots | `Result.compare(benchmark)` |
-| Data helpers | `utils.py` and calibration inputs | `cge_core.datasets`, `cge_core.sam` |
+| Data helpers | `utils.py` and calibration inputs | `cge_core.sam` |
 
 ## Workflow correspondence
 
@@ -51,66 +51,65 @@ ss_output = SS.run_SS(p)
 CGE-Core:
 
 ```python
-from cge_core import CGE
-from cge_core.models import StdCGE
+from cge_core import StandardCGE
 
-model = CGE(model=StdCGE(), data=data_dir)
-
-benchmark = model.solve_benchmark(
-    numeraire=("pf", "LAB"),
-    redundant=("eqpf", "LAB"),
-    solver=solver,
-)
+benchmark = StandardCGE.from_sam("sam.csv").solve()
 
 scenario = benchmark.scenario("tariff abolition")
 scenario.set("taum", "BRD", 0.0)
 
-result = scenario.solve(solver=solver)
+result = scenario.solve()
 comparison = result.compare(benchmark)
 ```
 
 Two conventions are worth flagging because they have no direct OG-Core
-analogue:
+analogue. Both are part of the closure that each model defines:
 
-1. **Numeraire.** All prices are relative. In the standard Hosoe example,
-   `numeraire=("pf", "LAB")` fixes the labor-factor price as the price anchor.
+1. **Numeraire.** All prices are relative. The standard Hosoe model fixes the
+   price of labour at 1. Another factor can be chosen with `numeraire="CAP"`.
 2. **Redundant market equation.** Walras' law makes one market-clearing
-   equation redundant. `redundant=("eqpf", "LAB")` tells the Hosoe workflow
-   which equation to deactivate so the solved system is square.
+   equation redundant. The model drops the market equation of the numeraire
+   factor, so that the solved system is square.
 
 The test suite also checks the dropped market after solution as an
 internal-consistency test, loosely analogous to resource-constraint checks on
 OG-Core output.
 
-## Lower-level implementation
+## Where the code is
 
-The public lifecycle above is implemented by the supported lower-level
-`PyCGE`/Pyomo engine. Advanced users can still work directly with
-`cge_core._pycge.PyCGE`, including its explicit benchmark/simulation state
-machine. That engine API is documented separately and is not the recommended
-interface for ordinary Hosoe-model policy experiments.
-
-This distinction is important: the public facade is the stable scientific
-workflow, while the lower-level engine remains available for implementation
-inspection, model development, and compatibility.
+The workflow above is `cge_core/workflow.py`. Each model is a folder under
+`cge_core/models/` with one file of calibration formulas, one file of
+equations and one file that declares every symbol. `benchmark.raw` gives the
+Pyomo model.
 
 ## Docstring conventions
 
-Every calibration initializer and constraint rule in the model definitions
-carries an OG-Core-style docstring:
+Every calibration formula and every equation is a function of its own, with
+a docstring in the style of OG-Core: a sentence, the mathematics, and the
+meaning of each symbol.
 
 ```python
-def eqF_rule(model, h, i):
-    r"""Factor demand from cost minimization (stdcge.gms: ``eqF``).
+def eqF(m, h, i):
+    r"""Demand of sector i for factor h.
+
+    A cost-minimising sector pays each factor the share beta of the value of
+    its value added.
 
     .. math::
-        F_{h,i} = \frac{\beta_{h,i}\, p^{y}_{i}\, Y_{i}}{p^{f}_{h}}
+        F_{h,i} = \frac{\beta_{h,i} \, p^y_i \, Y_i}{p^f_h}
 
-    Args: ...
-    Returns: ...
+    where::
+
+        F     input of factor h in sector i
+        beta  cost share of factor h in the value added of sector i
+        py    price of the value added of sector i
+        Y     value added of sector i
+        pf    price of factor h
     """
+    return m.F[h, i] == m.beta[h, i] * m.py[i] * m.Y[i] / m.pf[h]
 ```
 
-The equation label (`eqF`) is the name used in the GAMS Model Library source
-(`stdcge.gms`, SEQ=276), so equations can be checked against the published
-reference implementation; `docs/MODEL.md` collects the full equation table.
+The function name (`eqF`) is the name of the equation in the GAMS Model
+Library source (`stdcge.gms`, SEQ=276), so each equation can be checked
+against the published program; `docs/MODEL.md` collects the full equation
+table.

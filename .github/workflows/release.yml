@@ -1,3 +1,11 @@
+# Publish the wheel of a release.
+#
+# The workflow starts when a tag such as v0.9.0 is pushed.  It publishes only if
+# the tag equals the version of the package, the commit is on main, and the test,
+# notebook and documentation workflows succeeded for that same commit.
+#
+# Started by hand, without a tag, it builds and checks the wheel and publishes nothing.
+
 name: release wheel
 
 on:
@@ -6,8 +14,11 @@ on:
       - "v*"
   workflow_dispatch:
 
+# "contents: write" lets the job create the release.  "actions: read" lets it
+# read the runs of the other workflows.
 permissions:
   contents: write
+  actions: read
 
 jobs:
   wheel:
@@ -15,7 +26,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # The whole history is fetched, so that the next step can test whether the commit is on main.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # The gate of the release.  For a tag it requires, in this order: the tag equals
+      # the version in pyproject.toml; the commit is an ancestor of main; the latest run
+      # of each of the three check workflows for this commit has completed with success.
+      # tests/test_release_gate.py runs this shell text with stand-ins for git and gh.
+      - name: Verify tested release commit and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' pyproject.toml)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+            commit=$(git rev-parse HEAD)
+            git merge-base --is-ancestor "$commit" origin/main
+            for workflow in tests.yml notebooks.yml docs.yml; do
+              # Do not filter to successful runs: a newer failed or pending run must block.
+              status=$(gh run list --workflow "$workflow" --branch main --commit "$commit" \
+                --event push --limit 1 --json status,conclusion,headSha \
+                --jq 'if length == 1 then .[0] | [.status,.conclusion,.headSha] | join(" ") else "missing" end')
+              if [[ "$status" != "completed success $commit" ]]; then
+                echo "Required workflow $workflow is not successful for $commit: $status" >&2
+                exit 1
+              fi
+            done
+          fi
 
       - uses: actions/setup-python@v6
         with:
@@ -26,6 +66,7 @@ jobs:
           python -m pip install --upgrade pip build
           python -m build --wheel
 
+      # The wheel must hold the library, and nothing else of the repository.
       - name: Verify wheel boundary
         run: |
           python - <<'PY'
@@ -55,6 +96,7 @@ jobs:
           print("ROOTS", sorted(roots))
           PY
 
+      # Install the wheel into an empty environment and import the four models.
       - name: Smoke-install built wheel
         run: |
           python -m venv .wheel-smoke
@@ -64,11 +106,14 @@ jobs:
           import cge_core
           from cge_core import CamCGE, IFPRICGE, SimpleCGE, StandardCGE
 
-          assert cge_core.__version__ == "0.8.0"
+          from importlib.metadata import version
+          assert cge_core.__version__ == version("cge-core")
           assert all((SimpleCGE, StandardCGE, CamCGE, IFPRICGE))
           print("wheel import smoke test passed")
           PY
 
+      # A release that exists is never overwritten.  The notes of the release are the
+      # file .github/release-notes/<tag>.md, which must exist.
       - name: Publish wheel and synchronize release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,18 +128,9 @@ jobs:
           NOTES=".github/release-notes/${TAG}.md"
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/*.whl --clobber
-            if [[ -f "${NOTES}" ]]; then
-              gh release edit "${TAG}" --notes-file "${NOTES}"
-            fi
-          else
-            if [[ -f "${NOTES}" ]]; then
-              gh release create "${TAG}" dist/*.whl \
-                --title "CGE-Core ${TAG} — Practitioner-First Modelling" \
-                --notes-file "${NOTES}"
-            else
-              gh release create "${TAG}" dist/*.whl \
-                --title "CGE-Core ${TAG}" \
-                --generate-notes
-            fi
+            echo "Release already exists; refusing to overwrite published assets."
+            exit 1
           fi
+          test -f "${NOTES}"
+          gh release create "${TAG}" dist/*.whl --verify-tag \
+            --title "CGE-Core ${TAG}" --notes-file "${NOTES}"

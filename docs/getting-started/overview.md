@@ -1,12 +1,8 @@
 # Getting started
 
-CGE-Core v0.8 has two levels of use.
+Start with `SimpleCGE`, `StandardCGE`, `CamCGE`, or `IFPRICGE`. Each model defines its own closure, and CGE-Core finds a solver.
 
-**Practitioner path:** start with `SimpleCGE`, `StandardCGE`, `CamCGE`, or `IFPRICGE`.
-The bundled model owns routine closure and solver plumbing.
-
-**Advanced lower-level path:** use `CGE`, `PyCGE`, model definitions, and `.raw` when
-you need implementation-level control or inspection.
+When you need to look inside a model, `.raw` gives the Pyomo model of a benchmark, a scenario or a result. The equations and the calibration formulas of each model are documented in {doc}`../api/model-definitions`.
 
 Recommended order:
 

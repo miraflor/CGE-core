@@ -1,104 +1,139 @@
-"""Semantic validation for the experimental .cge.md AST."""
-from __future__ import annotations
+"""Check that the statements of a model document agree with each other.
 
+The parser accepts each statement by its form alone.  This module checks what
+only the whole document can show: that no name is declared twice, that a
+variable's index set exists, and that the closure and the ``shockable``
+statements refer to things that were declared.
+"""
 import re
 
-from .errors import NAME_PATTERN, TARGET_PATTERN, CGESpecError
+from .document import NAME_PATTERN, TARGET_PATTERN
+from .errors import CGESpecError
 
-# Both patterns are defined once, in errors.py, and shared with the parser and
-# the compiler so all three agree on what a valid name looks like.
-_NAME_RE = re.compile("^%s$" % NAME_PATTERN)
-_TARGET_RE = re.compile(TARGET_PATTERN)
+_NAME = re.compile("^%s$" % NAME_PATTERN)
+_TARGET = re.compile(TARGET_PATTERN)
 
 
-def validate_document(doc):
-    names = {}
+def validate_document(document):
+    """Return ``document`` if it is consistent; otherwise raise ``CGESpecError``."""
+    declared = {}    # name -> (kind, location) of every set, data file, parameter, variable
+    _check_sets(document.sets, declared)
+    for item in document.data:
+        _declare(declared, item.name, "data", item.location)
+    parameters = _check_parameters(document.parameters, declared)
+    variables = _check_variables(document, declared)
+    equations = _check_equations(document.equations, declared)
+    _check_set_members_are_not_other_names(document.sets, declared)
+    _check_closure(document, variables, equations)
+    _check_shockables(document.shockables, variables | parameters)
+    return document
 
-    def declare(name, location, kind):
-        if name in names:
-            old_kind, old_loc = names[name]
-            raise CGESpecError(
-                f"Duplicate declaration `{name}`; already declared as {old_kind} "
-                f"at line {old_loc.line}.",
-                path=location.path, line=location.line, column=location.column,
-            )
-        names[name] = (kind, location)
 
-    for item in doc.sets:
-        declare(item.name, item.location, "set")
+def _error(message, location, *, with_column=False):
+    """Return a ``CGESpecError`` that names the place ``location``."""
+    column = location.column if with_column else 1
+    return CGESpecError(message, path=location.path, line=location.line, column=column)
+
+
+def _declare(declared, name, kind, location):
+    """Record a new name, or raise if the name is already taken."""
+    if name in declared:
+        earlier_kind, earlier_location = declared[name]
+        raise _error(
+            f"Duplicate declaration `{name}`; already declared as {earlier_kind} "
+            f"at line {earlier_location.line}.", location, with_column=True)
+    declared[name] = (kind, location)
+
+
+def _check_sets(sets, declared):
+    """A set has at least one member, no member twice, and members that are names."""
+    for item in sets:
+        _declare(declared, item.name, "set", item.location)
         if not item.members or len(set(item.members)) != len(item.members):
-            raise CGESpecError(
-                f"Set `{item.name}` must contain unique members.",
-                path=item.location.path, line=item.location.line,
-            )
-        invalid_members = [member for member in item.members if not _NAME_RE.match(member)]
+            raise _error(f"Set `{item.name}` must contain unique members.", item.location)
+        invalid_members = [member for member in item.members if not _NAME.match(member)]
         if invalid_members:
-            raise CGESpecError(
+            raise _error(
                 f"Set `{item.name}` contains member(s) that are not valid grammar-0 "
-                f"identifiers: {invalid_members}.",
-                path=item.location.path, line=item.location.line,
-            )
-    for item in doc.data:
-        declare(item.name, item.location, "data")
-    # Repeated concrete-index parameter assignments are allowed.
-    param_names = set()
-    for item in doc.parameters:
-        if item.name not in param_names:
-            if item.name in names:
-                raise CGESpecError(
-                    f"Duplicate declaration `{item.name}`.",
-                    path=item.location.path, line=item.location.line,
-                )
-            names[item.name] = ("parameter", item.location)
-            param_names.add(item.name)
-    for item in doc.variables:
-        declare(item.name, item.location, "variable")
-        if item.set_name and item.set_name not in {x.name for x in doc.sets}:
-            raise CGESpecError(
-                f"Unknown set `{item.set_name}` in variable `{item.name}`.",
-                path=item.location.path, line=item.location.line,
-            )
-    equation_names = set()
-    for item in doc.equations:
-        if item.name in equation_names:
-            raise CGESpecError(
-                f"Duplicate equation `{item.name}`.",
-                path=item.location.path, line=item.location.line,
-            )
-        equation_names.add(item.name)
+                f"identifiers: {invalid_members}.", item.location)
 
-    declared_names = set(names)
-    for set_decl in doc.sets:
-        for member in set_decl.members:
-            if member in declared_names:
-                kind, declared_at = names[member]
-                raise CGESpecError(
+
+def _check_parameters(parameters, declared):
+    """Return the parameter names.
+
+    A parameter with an index is given one value per statement, so its name
+    may appear in several statements.  It may not be the name of anything else.
+    """
+    names = set()
+    for item in parameters:
+        if item.name in names:
+            continue
+        if item.name in declared:
+            raise _error(f"Duplicate declaration `{item.name}`.", item.location)
+        declared[item.name] = ("parameter", item.location)
+        names.add(item.name)
+    return names
+
+
+def _check_variables(document, declared):
+    """Return the variable names.  The index set of a variable must be a declared set."""
+    set_names = {item.name for item in document.sets}
+    for item in document.variables:
+        _declare(declared, item.name, "variable", item.location)
+        if item.set_name and item.set_name not in set_names:
+            raise _error(
+                f"Unknown set `{item.set_name}` in variable `{item.name}`.", item.location)
+    return {item.name for item in document.variables}
+
+
+def _check_equations(equations, declared):
+    """Return the equation names.  An equation's name belongs to nothing else."""
+    names = set()
+    for item in equations:
+        if item.name in names:
+            raise _error(f"Duplicate equation `{item.name}`.", item.location)
+        if item.name in declared:
+            kind, location = declared[item.name]
+            raise _error(
+                f"Equation `{item.name}` has the name of the {kind} declared "
+                f"at line {location.line}.", item.location)
+        names.add(item.name)
+    return names
+
+
+def _check_set_members_are_not_other_names(sets, declared):
+    """A set member may not be spelt like a declared set, data file, parameter or variable.
+
+    Inside an expression a bare word is either a declared name or a set
+    member.  If one word could be both, ``q[FOOD]`` would be ambiguous.
+    """
+    for item in sets:
+        for member in item.members:
+            if member in declared:
+                kind, location = declared[member]
+                raise _error(
                     f"Set member `{member}` collides with declared {kind} `{member}` "
-                    f"at line {declared_at.line}.",
-                    path=set_decl.location.path, line=set_decl.location.line,
-                )
+                    f"at line {location.line}.", item.location)
 
-    variable_names = {x.name for x in doc.variables}
-    declared_components = variable_names | param_names
-    for item in doc.fixes:
-        match = _TARGET_RE.match(item.target)
-        if not match or match.group(1) not in variable_names:
-            raise CGESpecError(
-                f"Closure fix targets unknown variable `{item.target}`.",
-                path=item.location.path, line=item.location.line,
-            )
-    for item in doc.drops:
-        target = item.target.split("[", 1)[0]
-        if target not in equation_names:
-            raise CGESpecError(
-                f"Closure drop targets unknown equation `{item.target}`.",
-                path=item.location.path, line=item.location.line,
-            )
-    for group in doc.shockables:
+
+def _check_closure(document, variables, equations):
+    """``fix`` names a declared variable; ``drop`` names a declared equation."""
+    for item in document.fixes:
+        match = _TARGET.match(item.target)
+        if not match or match.group(1) not in variables:
+            raise _error(
+                f"Closure fix targets unknown variable `{item.target}`.", item.location)
+    for item in document.drops:
+        if item.target.split("[", 1)[0] not in equations:
+            raise _error(
+                f"Closure drop targets unknown equation `{item.target}`.", item.location)
+
+
+def _check_shockables(shockables, components):
+    """``shockable`` lists declared variables and parameters only."""
+    for group in shockables:
         for name in group.names:
-            if name not in declared_components:
-                raise CGESpecError(
+            if name not in components:
+                raise _error(
                     f"Shockable declaration references unknown component `{name}`.",
-                    path=group.location.path, line=group.location.line,
-                )
-    return doc
+                    group.location)

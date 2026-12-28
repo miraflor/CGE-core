@@ -7,6 +7,7 @@ parts:
       - file: getting-started/overview
       - file: architecture
       - file: getting-started/installation
+      - file: migration-v0.9
       - file: migration-v0.8
       - file: getting-started/quickstart
       - file: getting-started/first-simulation
@@ -71,9 +72,8 @@ parts:
       - file: api/public
       - file: api/model-definitions
       - file: api/sam
-      - file: api/datasets
       - file: api/ifpri
-      - file: api/engine
+      - file: api/support
 
   - caption: Developer Reference
     chapters:

@@ -1,1 +1,0 @@
-"""CAMCGE regression tests."""

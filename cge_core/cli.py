@@ -1,73 +1,90 @@
-"""Small command-line entry point for diagnostics and .cge.md models."""
-from __future__ import annotations
+"""The ``cge`` command.
 
+    cge doctor                  show which solver CGE-Core will use on this machine
+    cge check MODEL.cge.md      read a model document and report any problem in it
+    cge solve MODEL.cge.md      solve a model document and print its variables
+"""
 import argparse
 import json
 from pathlib import Path
 
+from pyomo.environ import Var
 
-def _doctor(_args):
-    from cge_core.solver import solver_info
+from cge_core.errors import SolveError, WorkflowError
+from cge_core.experimental.spec import (
+    CGESpecError, compile_document, parse_file,
+)
+from cge_core.pyomo_tools import degrees_of_freedom, elements, number, validate_solution
+from cge_core.solver import solve_model, solver_info
+
+
+def doctor(_arguments):
+    """Print which solver CGE-Core would use on this machine."""
     print(json.dumps(solver_info().as_dict(), indent=2))
     return 0
 
 
-def _check(args):
-    from cge_core.experimental.spec import parse_file, validate_document
-    doc = validate_document(parse_file(args.path))
-    count = sum(map(len, [doc.sets, doc.data, doc.parameters, doc.variables,
-                          doc.equations, doc.fixes, doc.drops, doc.shockables]))
-    print(f"OK: {args.path} ({count} executable declarations/statements)")
+def check(arguments):
+    """Read a model document and report whether it is valid, without solving it."""
+    path = Path(arguments.path)
+    document = parse_file(path)
+    model = compile_document(document, base_dir=path.parent)
+    _check_closure(model)
+    count = sum(map(len, [
+        document.sets, document.data, document.parameters, document.variables,
+        document.equations, document.fixes, document.drops, document.shockables,
+    ]))
+    print(f"OK: {arguments.path} ({count} executable declarations/statements)")
     return 0
 
 
-def _solve(args):
-    from pyomo.environ import Var, SolverFactory, value
-    from pyomo.opt import check_optimal_termination
-    from cge_core.solver import resolve_solver
-    from cge_core.experimental.spec import compile_document, parse_file
-
-    path = Path(args.path)
+def solve(arguments):
+    """Solve a model document and print the value of every variable."""
+    path = Path(arguments.path)
     model = compile_document(parse_file(path), base_dir=path.parent)
-    selected = resolve_solver(args.solver)
-    result = SolverFactory(selected).solve(model)
-    if not check_optimal_termination(result):
-        from cge_core.solver import SolverResolutionError
-        solver_meta = getattr(result, "solver", None)
-        status = getattr(solver_meta, "status", "unknown")
-        termination = getattr(solver_meta, "termination_condition", "unknown")
-        raise SolverResolutionError(f"Solver failed: {status}/{termination}")
-    print(f"Solved {path.name} with {selected}")
-    for component in model.component_objects(Var, active=True):
-        if component.is_indexed():
-            for index, item in component.items():
-                print(f"{component.name}[{index}] = {float(value(item)):.8g}")
-        else:
-            print(f"{component.name} = {float(value(component)):.8g}")
+    _check_closure(model)
+    solver_name, _ = solve_model(model, arguments.solver)
+    validate_solution(model)
+    print(f"Solved {path.name} with {solver_name}")
+    for variable in model.component_objects(Var, active=True):
+        for index, item in elements(variable):
+            label = variable.name if index is None else f"{variable.name}[{index}]"
+            print(f"{label} = {number(item):.8g}")
     return 0
+
+
+def _check_closure(model):
+    """Raise ``WorkflowError`` unless the model has one equation for each free variable.
+
+    Equal counts are necessary for a solution.  They do not show that the
+    equations are independent of each other.
+    """
+    unmatched = degrees_of_freedom(model)
+    if unmatched:
+        raise WorkflowError(
+            "The model is not square: the number of free variables minus the "
+            f"number of equations is {unmatched}.")
 
 
 def main(argv=None):
+    """Run the command named on the command line and return its exit code."""
     parser = argparse.ArgumentParser(prog="cge", description="CGE-Core utilities")
-    sub = parser.add_subparsers(dest="command", required=True)
-    doctor = sub.add_parser("doctor", help="show solver/backend diagnostics")
-    doctor.set_defaults(func=_doctor)
-    check = sub.add_parser("check", help="parse and validate a .cge.md file")
-    check.add_argument("path")
-    check.set_defaults(func=_check)
-    solve = sub.add_parser("solve", help="compile and solve a .cge.md file")
-    solve.add_argument("path")
-    solve.add_argument("--solver", default=None)
-    solve.set_defaults(func=_solve)
-    args = parser.parse_args(argv)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "doctor", help="show solver/backend diagnostics").set_defaults(run=doctor)
+    check_command = commands.add_parser("check", help="parse and validate a .cge.md file")
+    check_command.add_argument("path")
+    check_command.set_defaults(run=check)
+    solve_command = commands.add_parser("solve", help="compile and solve a .cge.md file")
+    solve_command.add_argument("path")
+    solve_command.add_argument("--solver", default=None)
+    solve_command.set_defaults(run=solve)
+
+    arguments = parser.parse_args(argv)
     try:
-        return args.func(args)
-    except Exception as exc:
-        from cge_core.solver import SolverResolutionError
-        from cge_core.experimental.spec import CGESpecError
-        if isinstance(exc, (SolverResolutionError, CGESpecError)):
-            parser.exit(1, f"error: {exc}\n")
-        raise
+        return arguments.run(arguments)
+    except (CGESpecError, SolveError, WorkflowError, OSError) as exc:
+        parser.exit(1, f"error: {exc}\n")
 
 
 if __name__ == "__main__":

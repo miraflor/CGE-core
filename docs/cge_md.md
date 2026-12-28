@@ -50,3 +50,5 @@ cge solve examples/custom_markdown_model/two_good_exchange.cge.md
 ```
 
 The first compiler target is intentionally small. StandardCGE, CAMCGE and IFPRI are **not** rewritten in this DSL merely to prove that the language exists.
+
+A strict bound such as `> 0` becomes the smallest number above zero that the computer can represent. A solver works with a tolerance, so this bound does not keep a variable clearly above zero. If a variable of your model must stay positive, write a lower bound that fits the units of your data, for example `>= 0.001`. `cge check` compiles the document and counts the free variables and the equations. It does not test whether the equations are independent of each other, or whether the model has a solution.

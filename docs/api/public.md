@@ -1,14 +1,12 @@
-# Public modelling API
+# Models and workflow
 
-## Bundled model entry points
+## The four models
 
 ```python
 from cge_core import SimpleCGE, StandardCGE, CamCGE, IFPRICGE
 ```
 
-The four façades share a practitioner vocabulary—solve a benchmark, create a policy
-counterfactual, solve again, and inspect results—but they do not all use the same internal
-workflow classes.
+All four are used in the same way: solve a benchmark, create a scenario, change it, solve it, compare.
 
 ### SimpleCGE
 
@@ -28,8 +26,7 @@ scenario.tariff("BRD", 0)
 result = scenario.solve()
 ```
 
-`StandardCGE.from_sam(...)` constructs the model from one balanced SAM with explicit
-economic account roles.
+`StandardCGE.from_sam(...)` builds the model from a balanced SAM in one CSV file. Its keyword arguments name the accounts of that SAM which play each role.
 
 ### CamCGE
 
@@ -44,67 +41,29 @@ result = scenario.solve()
 
 ```python
 base = IFPRICGE.synthetic().solve()
-result = base.scenario("TARCUT1").solve()
+result = base.experiment("TARCUT1").solve()
 ```
 
-IFPRI deliberately uses its own `IFPRIEquilibrium`, `IFPRIScenario`, and `IFPRIResult`
-classes because its calibration, macro closure, and named policy experiments are
-model-specific.
+`TARCUT1` is one of the recorded experiments of the IFPRI model. See {doc}`ifpri`.
 
-## Generic Equilibrium
+```{eval-rst}
+.. autoclass:: cge_core.SimpleCGE
+   :members: example, from_sam
 
-For SimpleCGE, StandardCGE, and CamCGE, a solved benchmark supports:
+.. autoclass:: cge_core.StandardCGE
+   :members: example, from_sam
 
-- `summary()`
-- `value(component, *index)`
-- `scenario(name)`
-- `.raw` as an advanced escape hatch
-- `.closure` for model-owned closure information
+.. autoclass:: cge_core.CamCGE
+   :members: example, from_data
 
-## Generic Scenario
-
-The Hosoe/CAMCGE scenario object supports:
-
-- `set(component, index, new_value)`
-- `undo(component, index=None)`
-- `tariff(good, value=None, change=None)` where declared by the model
-- `production_tax(good, value=None, change=None)` where declared by the model
-- `endowment(factor, value=None, change=None)` where declared by the model
-- `solve()`
-
-A generic scenario is an independent mutable clone derived from a protected benchmark.
-
-## Generic Result
-
-A generic solved result supports:
-
-- `summary()`
-- `value(component, *index)`
-- `compare(reference)`
-- `.raw` for advanced model inspection
-
-Ordinary numerical reads come from the result snapshot, not from later mutation of a live
-Pyomo object.
-
-## IFPRI result surface
-
-`IFPRIEquilibrium` and `IFPRIResult` provide the corresponding `summary()`, `value()`,
-`.raw`, and comparison operations appropriate to the IFPRI implementation. IFPRI scenarios
-are named model-specific experiments rather than the generic semantic-shock object.
-
-See {doc}`ifpri` for the advanced IFPRI API.
-
-## Lower-level generic lifecycle
-
-The lower-level generic lifecycle remains available:
-
-```python
-from cge_core import CGE
+.. autoclass:: cge_core.IFPRICGE
+   :members: synthetic, from_official_source
 ```
 
-`CGE → Equilibrium → Scenario → Result` is retained for downstream and advanced code.
-`SimpleCGE`, `StandardCGE`, and `CamCGE` configure this lifecycle so ordinary users do not
-have to supply closure and solver plumbing themselves.
+## The workflow
 
-`IFPRICGE` intentionally uses its separate IFPRI adapter rather than being forced through
-this generic lifecycle.
+```{eval-rst}
+.. automodule:: cge_core.workflow
+   :members: Economy, Equilibrium, Scenario, Result
+   :member-order: bysource
+```
