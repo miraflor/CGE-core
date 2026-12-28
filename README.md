@@ -9,6 +9,11 @@
 equilibrium (CGE) modelling in Python, built for policy simulation, teaching,
 replication, and reproducible research.**
 
+**[Control Room](https://miraflor.github.io/CGE-core/control-room/) |
+[Documentation](https://miraflor.github.io/CGE-core/) |
+[Notebook course](https://miraflor.github.io/CGE-core/tutorials/colab-notebooks.html) |
+[Release v0.9.0](https://github.com/miraflor/CGE-core/releases/tag/v0.9.0)**
+
 CGE models are useful because policy changes do not stop where they begin. A
 tariff, tax, subsidy, productivity change, factor-supply shock, or external
 price change can propagate through production, household income, trade,
@@ -66,7 +71,7 @@ project, validation philosophy, and practitioner workflow.
 
 ---
 
-## Start in thirty seconds
+## First policy experiment
 
 ```python
 from cge_core import StandardCGE
@@ -98,7 +103,7 @@ of any benchmark, scenario or result through `.raw`, or build custom models.
 
 ## Install
 
-For the v0.9.0 release, install its wheel once published:
+Install the published v0.9.0 wheel from GitHub Releases:
 
 ```bash
 pip install "https://github.com/miraflor/CGE-core/releases/download/v0.9.0/cge_core-0.9.0-py3-none-any.whl"
@@ -404,6 +409,28 @@ The canonical v0.9.0 notebook sequence is:
 ## Validation
 
 CGE-Core treats numerical validation and provenance as part of the software.
+
+The v0.9.0 release includes the following verification results:
+
+| Verification | Result |
+|---|---:|
+| Regression test cases | 429 |
+| Local tests passed | 423 |
+| Local test failures | 0 |
+| Official IFPRI tests passed | 47/47 |
+| Official IFPRI equilibria reproduced | 6/6 |
+| GAMS reference values compared | 2,586 |
+| Maximum absolute IFPRI reference discrepancy | 3.43e-10 |
+| Python versions covered by structural CI | 3.9-3.14 |
+| Final post-merge CI jobs passed | 13/13 |
+
+The six local test skips concern POSIX-shell release-gate tests on Windows;
+Linux CI covers these tests. Official IFPRI replication uses the original
+external dataset, which is not redistributed with CGE-Core.
+
+See the [v0.9.0 release notes](https://github.com/miraflor/CGE-core/releases/tag/v0.9.0)
+for the detailed numerical results, verification records, and limitations.
+
 
 The bundled families are tested against the relevant benchmark behavior and
 source material. Validation code and evidence are kept distinct from ordinary
