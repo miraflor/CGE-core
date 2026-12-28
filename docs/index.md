@@ -8,5 +8,5 @@ The canonical documentation home is {doc}`intro`.
 - {doc}`validation/overview`
 - {doc}`api/index`
 
-The [Interactive Control Room](control-room/) is also available as a full-screen
+The [Interactive Control Room](https://miraflor.github.io/CGE-core/control-room/) is also available as a full-screen
 browser interface.
