@@ -14,6 +14,7 @@ repository:
 html:
   use_issues_button: true
   use_repository_button: true
+  favicon: _static/favicon.svg
 
 parse:
   myst_enable_extensions:
@@ -22,6 +23,9 @@ parse:
     - linkify
 
 sphinx:
+  # Merge html_theme_options below into the options Jupyter Book sets itself
+  # (the repository buttons), instead of replacing them.
+  recursive_update: true
   extra_extensions:
     - sphinx.ext.autodoc
     - sphinx.ext.napoleon
@@ -37,15 +41,32 @@ sphinx:
       - microsites
     html_css_files:
       - custom.css
+      # Not a stylesheet: this adds a second favicon link, a PNG copy for
+      # browsers that do not show the SVG one set under `html:` above.
+      - [favicon-32.png, {rel: icon, type: image/png, sizes: 32x32}]
     html_meta:
       description: "CGE-Core: a Python/Pyomo framework for computable general equilibrium modelling and reproducible policy simulation."
     mathjax3_config:
       tex:
         macros: {}
 
-    # Keep Mermaid diagrams theme-aware and inspectable.
+    # Look of the book. The colours, type and components are in
+    # _static/custom.css, which follows the Control Room.
+    html_theme_options:
+      logo:
+        image_light: _static/logo-light.svg
+        image_dark: _static/logo-dark.svg
+      # Without this line the theme adds a bar above the page that holds only
+      # a second copy of the search field.
+      navbar_persistent: []
+    # Open in light mode, as the Control Room does. The reader can switch.
+    html_context:
+      default_mode: light
+
+    # Keep Mermaid diagrams theme-aware and inspectable. Both modes draw the
+    # neutral theme; in dark mode _static/custom.css shows it as a negative.
     mermaid_light_theme: neutral
-    mermaid_dark_theme: dark
+    mermaid_dark_theme: neutral
     mermaid_version: "11.12.1"
     mermaid_d3_zoom: true
     mermaid_fullscreen: true

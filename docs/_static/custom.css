@@ -1,53 +1,973 @@
-/* Light documentation polish without custom widgets or branding. */
+/* ==========================================================================
+   CGE-Core documentation
+
+   The book keeps the Jupyter Book layout: the logo and the list of pages on
+   the left, the page in the middle, the sections of the page on the right.
+   The colours, the type and the small parts (rules, lamps, panels, the dark
+   code console) are those of the Control Room, so the two read as one site.
+
+   Type: Archivo for text and headings (its width axis gives the condensed
+   headings and labels) and JetBrains Mono for code. The font files are the
+   Control Room's own: docs/microsites/control-room/assets/fonts, which the
+   build copies to control-room/assets/fonts. If they are missing, the book
+   uses system fonts.
+
+   Order of this file: fonts, tokens, page frame, left sidebar, bar above the
+   page, text, code, notes and panels, tables, API pages, notebooks, equations,
+   diagrams, right sidebar, foot of the page, search, narrow screens, print.
+   ========================================================================== */
+
+@font-face {
+    font-family: "Archivo";
+    font-style: normal;
+    font-weight: 100 900;
+    font-stretch: 62% 125%;
+    font-display: swap;
+    src: url("../control-room/assets/fonts/archivo-latin-wdth-normal.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 100 800;
+    font-display: swap;
+    src: url("../control-room/assets/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 100 800;
+    font-display: swap;
+    src: url("../control-room/assets/fonts/jetbrains-mono-greek-wght-normal.woff2") format("woff2");
+    unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+
+/* ---------- Tokens ----------
+   The same names and values as in the Control Room stylesheet
+   (microsites/control-room/assets/styles.css). Change them in both places. */
+html,
+html[data-theme="light"] {
+    --page: #e8ece7;          /* panel board: the left sidebar */
+    --plate: #f8faf7;         /* raised plate: the page */
+    --well: #eef1ed;          /* recessed areas: inline code, diagrams, outputs */
+    --ink: #141d19;
+    --ink-2: #38443e;
+    --muted: #59665f;
+    --rule: #bcc7bf;
+    --rule-soft: #d8dfd9;
+    --blue: #2756c9;
+    --blue-soft: #e0e8fb;
+    --green: #16775a;
+    --green-soft: #d8eee4;
+    --gold: #8f5d00;
+    --gold-soft: #f6eacb;
+    --rose: #b0375a;
+    --rose-soft: #f8e0e7;
+    --violet: #6443b4;
+    --violet-soft: #eae3fa;
+    --lamp-ok: #1b9a69;
+    --lamp-warn: #d99a00;
+    --focus: #2756c9;
+    --console: #0f1815;
+    --console-2: #16221e;
+    --console-rule: #2b3b35;
+    --console-ink: #e4eee8;
+    --console-muted: #9bafa5;
+    --shadow: 0 1px 0 rgba(20, 29, 25, .05), 0 10px 26px -14px rgba(20, 29, 25, .35);
+    --sans: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    /* Colours of the words in a code block. The console is dark in both modes. */
+    --tok-keyword: #93b9ff;
+    --tok-string: #a2e3bc;
+    --tok-number: #f3c97a;
+}
+
+html[data-theme="dark"] {
+    --page: #0c1311;
+    --plate: #131b18;
+    --well: #1a2420;
+    --ink: #e9f0ea;
+    --ink-2: #c5d0c9;
+    --muted: #95a59c;
+    --rule: #35443d;
+    --rule-soft: #25302c;
+    --blue: #93b2ff;
+    --blue-soft: #1b2b52;
+    --green: #6ed3b0;
+    --green-soft: #11392e;
+    --gold: #f0c264;
+    --gold-soft: #3e3212;
+    --rose: #f29db5;
+    --rose-soft: #47212e;
+    --violet: #c2adff;
+    --violet-soft: #2f2556;
+    --lamp-ok: #3fd49b;
+    --lamp-warn: #f5c13d;
+    --focus: #93b2ff;
+    --console: #070c0a;
+    --console-2: #101916;
+    --console-rule: #2a3832;
+    --console-ink: #e4eee8;
+    --console-muted: #93a79d;
+    --shadow: 0 1px 0 rgba(0, 0, 0, .5), 0 12px 30px -14px rgba(0, 0, 0, .9);
+}
+
+/* The theme reads its colours and fonts from its own variables.
+   Point them at the tokens above. */
+html[data-theme="light"],
+html[data-theme="dark"] {
+    --pst-font-family-base: var(--sans);
+    --pst-font-family-heading: var(--sans);
+    --pst-font-family-monospace: var(--mono);
+    --pst-font-weight-heading: 760;
+    --pst-font-weight-caption: 650;
+    --pst-sidebar-header-font-weight: 650;
+
+    --pst-color-background: var(--plate);
+    --pst-color-on-background: var(--plate);
+    --pst-color-surface: var(--well);
+    --pst-color-on-surface: var(--ink);
+    --pst-color-text-base: var(--ink);
+    --pst-color-text-muted: var(--muted);
+    --pst-color-heading: var(--ink);
+    --pst-color-border: var(--rule);
+    --pst-color-border-muted: var(--rule-soft);
+    --pst-color-shadow: rgba(20, 29, 25, .12);
+    --pst-color-blockquote-notch: var(--rule);
+
+    /* "Primary" marks the current page and section: ink, as in the Control Room. */
+    --pst-color-primary: var(--ink);
+    --pst-color-primary-text: var(--plate);
+    --pst-color-primary-highlight: var(--ink-2);
+    --pst-color-primary-highlight-text: var(--plate);
+    --pst-color-primary-bg: var(--well);
+    --pst-color-secondary: var(--blue);
+    --pst-color-secondary-text: var(--plate);
+    --pst-color-secondary-highlight: var(--ink);
+    --pst-color-secondary-highlight-text: var(--plate);
+    --pst-color-secondary-bg: var(--blue-soft);
+    --pst-color-accent: var(--focus);
+    --pst-color-accent-bg: var(--blue-soft);
+
+    --pst-color-link: var(--blue);
+    --pst-color-link-hover: var(--ink);
+    --pst-color-link-higher-contrast: var(--blue);
+    --pst-color-inline-code: var(--ink);
+    --pst-color-target: var(--gold-soft);
+
+    --pst-color-info: var(--blue);
+    --pst-color-info-bg: var(--blue-soft);
+    --pst-color-success: var(--green);
+    --pst-color-success-bg: var(--green-soft);
+    --pst-color-warning: var(--gold);
+    --pst-color-warning-bg: var(--gold-soft);
+    --pst-color-attention: var(--gold);
+    --pst-color-attention-bg: var(--gold-soft);
+    --pst-color-danger: var(--rose);
+    --pst-color-danger-bg: var(--rose-soft);
+
+    --pst-color-table: var(--ink);
+    --pst-color-table-heading-bg: transparent;
+    --pst-color-table-inner-border: var(--rule-soft);
+    --pst-color-table-outer-border: var(--rule);
+    --pst-color-table-row-hover-bg: var(--well);
+    --pst-color-table-row-zebra-high-bg: transparent;
+    --pst-color-table-row-zebra-low-bg: transparent;
+
+    /* Notebook cells (myst-nb). */
+    --mystnb-source-bg-color: var(--console);
+    --mystnb-source-border-color: var(--console-rule);
+    --mystnb-source-margin-color: var(--lamp-ok);
+    --mystnb-stdout-bg-color: var(--well);
+    --mystnb-stdout-border-color: var(--rule-soft);
+    --mystnb-stderr-bg-color: var(--rose-soft);
+    --mystnb-stderr-border-color: var(--rule-soft);
+    --mystnb-traceback-bg-color: var(--well);
+    --mystnb-traceback-border-color: var(--rule-soft);
+}
+
+html[data-theme="dark"] {
+    --pst-color-shadow: rgba(0, 0, 0, .5);
+}
+
+/* ---------- Page frame ---------- */
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    background: var(--page);
+    color: var(--ink);
+    font-stretch: 100%;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+/* The page is a plate raised on the board. On screens wider than the book,
+   the rule on the right closes the plate. */
+.bd-main {
+    background: var(--plate);
+    box-shadow: 1px 0 0 var(--rule);
+}
 
 .bd-main .bd-content .bd-article-container {
     max-width: 980px;
 }
 
-.bd-article h1 {
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    margin-bottom: 1rem;
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
 }
 
-.bd-article h2 {
-    margin-top: 2.25rem;
+::selection {
+    background: var(--blue-soft);
+    color: var(--ink);
+}
+
+/* The "skip to main content" link shows only when the keyboard reaches it.
+   The extra 2px keeps its edge off the screen at fractional zoom levels. */
+.skip-link {
+    border-bottom: 0;
+    background: var(--ink);
+    font-stretch: 90%;
+    font-weight: 650;
+    transform: translateY(calc(-100% - 2px));
+}
+
+.skip-link a {
+    color: var(--page) !important;
+}
+
+.skip-link a:focus-visible {
+    outline-color: var(--page);
+}
+
+/* The theme keeps an empty bar above the page. Hide it when it holds nothing. */
+.bd-header {
+    box-shadow: none;
+    border-bottom: 1px solid var(--rule);
+}
+
+.bd-header:not(:has(.bd-header__inner)) {
+    display: none;
+}
+
+/* ---------- Left sidebar: logo, search, list of pages ---------- */
+.bd-sidebar-primary {
+    background: var(--page);
+    border-right: 1px solid var(--rule);
+    font-size: .95rem;
+    gap: .25rem;
+    padding: 1.15rem 1rem 1rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+}
+
+.bd-sidebar-primary .navbar-brand.logo {
+    align-items: flex-start;
+    margin: 0;
+    padding: .2rem .55rem .35rem;
+}
+
+.bd-sidebar-primary .navbar-brand .logo__image {
+    width: min(100%, 13.5rem);
+    height: auto;
+}
+
+/* The search field looks like a Control Room text field. */
+.search-button-field {
+    min-height: 38px;
+    padding: 0 .5rem 0 .7rem;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--plate);
+    color: var(--muted);
+    font-size: .92rem;
+    transition: border-color .15s;
+}
+
+.search-button-field:hover {
+    border-color: var(--ink);
+    box-shadow: none;
+}
+
+.search-button-field:focus-visible {
+    border-radius: 6px;
+}
+
+.search-button-field .search-button__default-text {
+    font-stretch: 92%;
+    font-weight: 500;
+}
+
+kbd,
+kbd:not(.compound) {
+    margin: 0 .1rem;
+    padding: .08rem .36rem;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--well);
+    box-shadow: none;
+    color: var(--ink-2);
+    font-family: var(--mono);
+    font-size: .78em;
+    font-weight: 550;
+}
+
+/* Part titles: small muted labels, each under a hairline. */
+nav.bd-links {
+    margin-right: 0;
+}
+
+nav.bd-links p.caption,
+nav.bd-links p.bd-links__title {
+    margin: 1.05rem 0 .3rem;
+    padding: .8rem .55rem 0;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: .88rem;
+    font-stretch: 88%;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+nav.bd-links ul.bd-sidenav__home-link {
+    margin-bottom: 0;
+}
+
+nav.bd-links li > a {
+    position: relative;
+    margin: 1px 0;
+    padding: .32rem .6rem .32rem 1.5rem;
+    border-radius: 6px;
+    color: var(--ink-2);
+    font-size: .95rem;
+    line-height: 1.35;
+    transition: background-color .15s;
+}
+
+nav.bd-links li > a:hover,
+nav.bd-links li > a:active {
+    background: var(--plate);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+nav.bd-links li > a:focus-visible {
+    box-shadow: none;
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+/* The current page is a plate with a lit lamp, like the chosen model card.
+   In a nested list its parent pages turn ink as well, without the lamp. */
+nav.bd-links .current > a,
+nav.bd-links .current > a:focus-visible {
+    box-shadow: none;
+    color: var(--ink);
+    font-weight: 650;
+}
+
+nav.bd-links li > a.current,
+nav.bd-links li > a.current:focus-visible,
+nav.bd-links .bd-sidenav__home-link .current > a,
+nav.bd-links .bd-sidenav__home-link .current > a:focus-visible {
+    background: var(--plate);
+    box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+nav.bd-links .current > a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+nav.bd-links li > a.current::before,
+nav.bd-links .bd-sidenav__home-link .current > a::before {
+    content: "";
+    position: absolute;
+    left: .62rem;
+    top: calc(.32rem + .675em - 3.5px);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lamp-ok);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp-ok) 24%, transparent);
+}
+
+/* ---------- Bar above the page: sidebar switch, repository, download, theme ---------- */
+.bd-header-article {
+    padding: 0 1.25rem;
+    border-bottom: 1px solid transparent;
+    background: var(--plate);
+    transition: border-color .2s;
+}
+
+.scrolled .bd-header-article {
+    border-bottom-color: var(--rule);
+    box-shadow: none;
+}
+
+.bd-header-article .header-article-items {
+    height: 3.25rem;
+}
+
+.bd-header-article .article-header-buttons {
+    gap: 2px;
+}
+
+.bd-header-article .btn {
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 .5rem;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 1.02rem;
+    transition: background-color .15s, color .15s;
+}
+
+.bd-header-article .btn svg {
+    width: 1.02rem;
+}
+
+.bd-header-article .btn:hover,
+.bd-header-article .btn.show {
+    background: var(--well);
+    color: var(--ink);
+}
+
+.bd-header-article .btn:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+
+.bd-header-article .dropdown-menu {
+    padding: .3rem;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--plate);
+    box-shadow: var(--shadow) !important;
+}
+
+.bd-header-article .dropdown-menu .dropdown-item {
+    border-radius: 5px;
+    font-stretch: 92%;
+    font-weight: 600;
+}
+
+.bd-header-article .dropdown-menu .dropdown-item:hover {
+    background: var(--well);
+}
+
+/* ---------- Text ---------- */
+.bd-article {
+    padding-top: .9rem;
+    padding-bottom: 1.5rem;
+}
+
+.bd-article-container h1,
+.bd-article-container h2,
+.bd-article-container h3,
+.bd-article-container h4,
+.bd-article-container h5,
+.bd-article-container h6 {
+    color: var(--ink);
+    text-wrap: balance;
+}
+
+.bd-article-container h1 {
+    margin: .2rem 0 1.15rem;
+    font-size: clamp(2.5rem, 1.75rem + 2.4vw, 3.5rem);
+    font-stretch: 68%;
+    font-weight: 800;
+    line-height: .98;
+    letter-spacing: -.012em;
+}
+
+/* A rule opens every section, as it opens every step of the Control Room. */
+.bd-article-container h2 {
+    margin: 2.9rem 0 .8rem;
+    padding-top: 1.05rem;
+    border-top: 2px solid var(--ink);
+    font-size: clamp(1.65rem, 1.4rem + .8vw, 2.05rem);
+    font-stretch: 78%;
+    font-weight: 760;
+    line-height: 1.08;
+    letter-spacing: -.005em;
+}
+
+.bd-article-container h3 {
+    margin: 2rem 0 .55rem;
+    font-size: 1.3rem;
+    font-stretch: 86%;
+    font-weight: 720;
+    line-height: 1.2;
+}
+
+.bd-article-container h4 {
+    margin: 1.6rem 0 .45rem;
+    font-size: 1.08rem;
+    font-stretch: 90%;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.bd-article-container h5,
+.bd-article-container h6 {
+    margin: 1.4rem 0 .4rem;
+    color: var(--muted);
+    font-size: .92rem;
+    font-stretch: 88%;
+    font-weight: 650;
+}
+
+/* The "#" link that appears beside a heading when the pointer is on it. */
+a.headerlink {
+    color: var(--muted);
+    font-size: .6em;
+    font-stretch: 100%;
+    font-weight: 500;
+}
+
+a.headerlink:hover {
+    color: var(--ink);
+}
+
+/* The first paragraph of a page introduces it. */
+.bd-article > section > h1 + p {
+    max-width: 64ch;
+    margin-bottom: 1.25rem;
+    color: var(--ink-2);
+    font-size: 1.14rem;
+    line-height: 1.58;
+}
+
+.bd-article p,
+.bd-article li {
+    text-wrap: pretty;
 }
 
 .bd-article a {
-    text-underline-offset: 0.16em;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .16em;
 }
 
-.bd-article table {
-    font-size: 0.95rem;
+.bd-article a:hover {
+    text-decoration-thickness: 2px;
 }
 
-.bd-article pre {
-    border-radius: 0.45rem;
+.bd-article strong {
+    font-weight: 680;
 }
 
-.bd-sidebar-primary {
-    font-size: 0.95rem;
+.bd-article li::marker {
+    color: var(--muted);
 }
 
-.bd-toc {
-    font-size: 0.9rem;
+.bd-article hr {
+    border: 0;
+    border-top: 1px solid var(--rule);
+    opacity: 1;
 }
 
-.admonition {
-    border-radius: 0.45rem;
+/* A rule already opens every section, so a line right before one is left out. */
+.bd-article hr:has(+ section > h2:first-child) {
+    display: none;
 }
 
-code {
-    font-size: 0.92em;
+.bd-article blockquote {
+    margin: 1.2rem 0;
+    padding: .7rem 1rem .75rem;
+    border-left: 3px solid var(--rule);
+    border-radius: 0 6px 6px 0;
+    background: var(--well);
+    color: var(--ink-2);
 }
 
-.bd-article > p:first-of-type {
-    font-size: 1.08rem;
-    line-height: 1.65;
+.bd-article blockquote::before {
+    content: none;
 }
 
-/*
+.bd-article blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+/* ---------- Code ---------- */
+code,
+kbd,
+pre,
+samp {
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0;
+}
+
+/* Words of code inside a sentence. */
+code.literal,
+.bd-article code {
+    padding: .06em .34em;
+    border: 1px solid var(--rule-soft);
+    border-radius: 4px;
+    background: var(--well);
+    color: var(--ink);
+    font-size: .86em;
+    font-weight: 550;
+}
+
+a > code,
+.bd-article a > code {
+    color: inherit;
+}
+
+:is(h1, h2, h3, h4) code.literal {
+    font-size: .8em;
+    font-stretch: 100%;
+    font-weight: 650;
+}
+
+nav.bd-links code.literal,
+.bd-sidebar-secondary code.literal {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: .88em;
+    font-weight: inherit;
+}
+
+/* A block of code is the dark console of the Control Room, in both modes. */
+html[data-theme] .bd-content div.highlight,
+html[data-theme] .bd-content .highlight {
+    border-radius: 8px;
+    background: var(--console);
+    color: var(--console-ink);
+}
+
+html[data-theme] .bd-content div[class*="highlight-"],
+html[data-theme] .bd-content div.literal-block-wrapper {
+    margin: 1.2rem 0 1.35rem;
+    border-radius: 8px;
+}
+
+html[data-theme] .bd-content .highlight pre,
+html[data-theme] .bd-content pre.literal-block {
+    margin: 0;
+    padding: .95rem 1.15rem 1.05rem;
+    border: 1px solid var(--console-rule);
+    border-radius: 8px;
+    background: var(--console);
+    box-shadow: none;
+    color: var(--console-ink);
+    font-size: .84rem;
+    font-weight: 400;
+    line-height: 1.72;
+    tab-size: 4;
+    scrollbar-width: thin;
+    scrollbar-color: var(--console-rule) transparent;
+}
+
+/* Every word starts in the console's own ink, upright and regular. */
+html[data-theme] .bd-content .highlight pre code,
+html[data-theme] .bd-content .highlight pre span {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    font-style: normal;
+    font-weight: 400;
+}
+
+html[data-theme] .bd-content .highlight :focus-visible {
+    outline-color: #9ec0ff;
+}
+
+/* Three colours and one weight, as in the Control Room's generated script:
+   keywords, strings, numbers; comments are muted; names being defined are bold. */
+html[data-theme] .bd-content .highlight :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .ow) {
+    color: var(--tok-keyword);
+}
+
+html[data-theme] .bd-content .highlight :is(.s, .s1, .s2, .sa, .sb, .sc, .sd, .se, .sh, .si, .sx, .sr, .ss, .dl) {
+    color: var(--tok-string);
+}
+
+html[data-theme] .bd-content .highlight :is(.m, .mb, .mf, .mh, .mi, .mo, .il) {
+    color: var(--tok-number);
+}
+
+html[data-theme] .bd-content .highlight :is(.c, .c1, .ch, .cm, .cp, .cpf, .cs, .gp, .linenos) {
+    color: var(--console-muted);
+}
+
+html[data-theme] .bd-content .highlight :is(.nf, .fm, .nc, .nd, .ne, .gh, .gu, .gs) {
+    font-weight: 650;
+}
+
+html[data-theme] .bd-content .highlight .gi {
+    color: var(--tok-string);
+}
+
+html[data-theme] .bd-content .highlight .gd {
+    color: #f5a8bd;
+}
+
+html[data-theme] .bd-content .highlight .hll {
+    background: rgba(162, 227, 188, .16);
+}
+
+/* The copy button sits on the console. */
+html[data-theme] .bd-content div.highlight button.copybtn {
+    border-radius: 5px;
+    background: var(--console-2);
+    color: var(--console-muted);
+}
+
+html[data-theme] .bd-content div.highlight button.copybtn:hover:not(.success) {
+    background: var(--console-rule);
+    color: var(--console-ink);
+}
+
+html[data-theme] .bd-content div.highlight button.copybtn.success {
+    color: var(--tok-string);
+}
+
+html[data-theme] .bd-content div.highlight button.copybtn.o-tooltip--left::after {
+    background: var(--console-2);
+    color: var(--console-ink);
+}
+
+/* ---------- Panels and notes ---------- */
+/* A note is a tinted box with a coloured edge and a lamp, like the
+   "good use" and "caution" boxes of the Control Room. */
+html[data-theme] :is(.admonition, div.admonition) {
+    --note: var(--blue);
+    --note-soft: var(--blue-soft);
+    margin: 1.4rem 0;
+    padding: .7rem 1rem .8rem;
+    border: 0;
+    border-left: 3px solid var(--note);
+    border-radius: 0 6px 6px 0;
+    background: var(--note-soft);
+    box-shadow: none !important;
+}
+
+html[data-theme] :is(.admonition, div.admonition):is(.tip, .hint, .seealso) {
+    --note: var(--green);
+    --note-soft: var(--green-soft);
+}
+
+html[data-theme] :is(.admonition, div.admonition):is(.warning, .caution, .attention) {
+    --note: var(--gold);
+    --note-soft: var(--gold-soft);
+}
+
+html[data-theme] :is(.admonition, div.admonition):is(.danger, .error) {
+    --note: var(--rose);
+    --note-soft: var(--rose-soft);
+}
+
+html[data-theme] :is(.admonition, div.admonition):is(.important, .todo) {
+    --note: var(--violet);
+    --note-soft: var(--violet-soft);
+}
+
+html[data-theme] :is(.admonition, div.admonition) > .admonition-title {
+    margin: 0 0 .15rem;
+    padding: 0 0 0 1.25rem;
+    background: transparent;
+    color: var(--ink);
+    font-stretch: 90%;
+    font-weight: 680;
+    text-shadow: none;
+}
+
+html[data-theme] :is(.admonition, div.admonition) > .admonition-title::before {
+    content: none;
+}
+
+/* The lamp takes the place of the theme's icon. */
+html[data-theme] :is(.admonition, div.admonition) > .admonition-title::after {
+    content: "";
+    left: 2px;
+    top: calc(.8em - 4.5px);
+    width: 9px;
+    height: 9px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--note);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--note) 24%, transparent);
+    font: inherit;
+    line-height: 0;
+    opacity: 1;
+}
+
+html[data-theme] :is(.admonition, div.admonition) p.admonition-title ~ * {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+/* On a tinted box, code sits on the plate colour so that it stays clear. */
+:is(.admonition, div.admonition) code.literal {
+    background: var(--plate);
+}
+
+/* A drop-down panel (used for the Mermaid source): a well with an ink edge. */
+details.sd-dropdown {
+    border-radius: 0 6px 6px 0;
+    background: transparent;
+    box-shadow: none !important;
+}
+
+details.sd-dropdown summary.sd-card-header {
+    --pst-sd-dropdown-color: var(--ink);
+    --pst-sd-dropdown-bg-color: var(--well);
+    padding: .55rem .9rem;
+    border-left-width: 3px !important;
+    border-radius: 0 6px 6px 0;
+    color: var(--ink);
+    font-stretch: 90%;
+    font-weight: 680;
+    text-shadow: none;
+}
+
+details.sd-dropdown summary.sd-card-header + div.sd-summary-content {
+    padding: .9rem 0 0;
+    border: 0 !important;
+    background: transparent;
+}
+
+/* ---------- Tables ----------
+   Rows are separated by hairlines only. An ink rule closes the head
+   (the theme draws it from its "primary" colour). */
+.bd-article table.table {
+    border: 0;
+    font-size: .93rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.bd-article .table > :not(caption) > * > * {
+    padding: .5rem .75rem;
+    border-bottom: 1px solid var(--rule-soft);
+    border-left: 0;
+    background: transparent;
+    box-shadow: none;
+    vertical-align: top;
+}
+
+.bd-article .table > :not(caption) > * > :first-child {
+    padding-left: .15rem;
+}
+
+.bd-article .table > thead > tr > th {
+    color: var(--ink);
+    font-stretch: 90%;
+    font-weight: 680;
+    line-height: 1.3;
+    vertical-align: bottom;
+}
+
+.bd-article .table > tbody > tr:last-child > * {
+    border-bottom-color: var(--rule);
+}
+
+.bd-article .table > tbody > tr:hover {
+    background: var(--well);
+}
+
+.bd-article table caption {
+    color: var(--muted);
+    font-size: .9rem;
+    font-stretch: 92%;
+}
+
+/* ---------- API pages (autodoc) ---------- */
+/* A signature is a line of mono type in a well, like a command in the Control Room. */
+.bd-article dl[class]:not(.option-list, .field-list, .footnote, .glossary, .simple) > dt.sig {
+    margin: 1.6rem 0 .6rem;
+    padding: .55rem .8rem;
+    border: 1px solid var(--rule-soft);
+    border-left: 3px solid var(--ink);
+    border-radius: 0 6px 6px 0;
+    background: var(--well);
+    font-family: var(--mono);
+    font-size: .86rem;
+    font-weight: 500;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.bd-article dt.sig .sig-name {
+    color: var(--ink);
+    font-size: 1em;
+    font-weight: 700;
+}
+
+.bd-article dt.sig .sig-prename,
+.bd-article dt.sig .property,
+.bd-article dt.sig .sig-paren,
+.bd-article dt.sig .o,
+.bd-article dt.sig .p {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.bd-article dt.sig .sig-param .n,
+.bd-article dt.sig em {
+    color: var(--ink-2);
+    font-style: normal;
+}
+
+.bd-article dt.sig .default_value {
+    color: var(--green);
+}
+
+.bd-article dl[class]:not(.option-list, .field-list, .footnote, .glossary, .simple) :is(dt.field-even, dt.field-odd) {
+    margin: .9rem 0 .2rem;
+    padding: .45rem 0 0;
+    border-top: 1px solid var(--rule-soft);
+    background: transparent;
+    color: var(--muted);
+    font-size: .9rem;
+    font-stretch: 90%;
+    font-weight: 650;
+}
+
+/* ---------- Notebooks ---------- */
+/* Code you can run carries the green edge. Its printed result sits in a well. */
+div.cell div.cell_input {
+    overflow: hidden;
+    border-left-width: 3px;
+    border-radius: 8px;
+}
+
+html[data-theme] .bd-content div.cell div.cell_input .highlight,
+html[data-theme] .bd-content div.cell div.cell_input .highlight pre {
+    border: 0;
+    border-radius: 0;
+}
+
+div.cell div.cell_output .output pre,
+div.cell div.cell_output .output.stream pre {
+    padding: .75rem 1rem;
+    border: 1px solid var(--rule-soft);
+    border-radius: 6px;
+    background: var(--well);
+    color: var(--ink);
+    font-size: .82rem;
+    line-height: 1.6;
+}
+
+div.cell div.cell_output table.dataframe {
+    font-family: var(--mono);
+    font-size: .8rem;
+}
+
+/* ---------- Equations ----------
  * Display math needs vertical breathing room.
  *
  * PyData/Jupyter Book makes long equations horizontally scrollable. On some
@@ -65,12 +985,21 @@ code {
     padding-block: 0.18rem;
 }
 
-/* Mermaid diagrams remain transparent and grayscale. sphinxcontrib-mermaid
-   handles light/dark rendering, D3 zoom/pan, and fullscreen viewing. */
-.mermaid {
-    background: transparent !important;
-    overflow: hidden;
+/* ---------- Diagrams ----------
+   A Mermaid diagram sits in a dotted well, as the economy diagram does in the
+   Control Room. It stays grayscale. sphinxcontrib-mermaid handles light/dark
+   rendering, D3 zoom/pan, and fullscreen viewing. */
+.bd-article pre.mermaid {
     min-height: 360px;
+    margin: 1.2rem 0 1rem;
+    padding: .5rem;
+    overflow: hidden;
+    border: 1px solid var(--rule-soft);
+    border-radius: 6px;
+    background-color: var(--well);
+    background-image: radial-gradient(circle, var(--rule) 1px, transparent 1.3px);
+    background-size: 18px 18px;
+    background-position: 9px 9px;
 }
 
 .mermaid svg {
@@ -83,9 +1012,226 @@ code {
     filter: grayscale(1);
 }
 
+/* Dark mode shows the same drawing as a negative: light lines on the dark
+   well. The theme does this for a diagram drawn in a light Mermaid theme,
+   which is why _config.yml sets the neutral theme for both modes. This rule
+   repeats the theme's selector to keep the negative grayscale as well. */
+html[data-theme="dark"] pre.mermaid > svg {
+    filter: grayscale(1) invert(.9);
+}
+
 /* The standard-model diagram is denser than the software architecture.
    Give it more initial viewing area before the reader zooms or goes full
    screen. */
 #standard-cge-theory {
     min-height: 560px;
+}
+
+/* ---------- Right sidebar: the sections of the page ---------- */
+.bd-sidebar-secondary {
+    font-size: .9rem;
+}
+
+.bd-sidebar-secondary .onthispage,
+.page-toc .onthispage {
+    height: 3.25rem;
+    min-height: 3.25rem;
+    color: var(--muted);
+    font-size: .88rem;
+    font-stretch: 88%;
+    font-weight: 650;
+}
+
+@media (min-width: 1200px) {
+    .bd-sidebar-secondary .toc-item {
+        border-left-color: var(--rule-soft);
+    }
+}
+
+.toc-entry a.nav-link {
+    padding: .28rem 0 .28rem 1rem;
+    color: var(--muted);
+    font-size: .9rem;
+    line-height: 1.35;
+}
+
+.toc-entry a.nav-link:hover,
+.toc-entry a.nav-link:active {
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.toc-entry a.nav-link.active,
+.toc-entry a.nav-link[aria-current="true"] {
+    box-shadow: inset 2px 0 0 var(--ink);
+    color: var(--ink);
+    font-weight: 650;
+}
+
+.toc-entry a.nav-link.active:hover,
+.toc-entry a.nav-link[aria-current="true"]:hover {
+    color: var(--ink);
+}
+
+/* ---------- Foot of the page: previous and next page, credits ---------- */
+.prev-next-footer {
+    padding: 0 2rem 1.5rem;
+}
+
+.prev-next-area {
+    gap: .75rem;
+    margin: 2.5rem 0 1.25rem;
+}
+
+.prev-next-area a {
+    min-width: 0;
+    padding: .7rem .9rem .8rem;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color .15s, background-color .15s;
+}
+
+.prev-next-area a:hover {
+    border-color: var(--ink);
+    background: var(--well);
+}
+
+.prev-next-area a p.prev-next-subtitle {
+    margin-bottom: .1rem;
+    color: var(--muted);
+    font-size: .86rem;
+    font-stretch: 88%;
+    font-weight: 650;
+    text-transform: none;
+}
+
+.prev-next-area a p.prev-next-title {
+    color: var(--ink);
+    font-size: 1.08rem;
+    font-stretch: 86%;
+    font-weight: 720;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.prev-next-area a:hover p.prev-next-title {
+    text-decoration: none;
+}
+
+.prev-next-area a .fa-angle-left,
+.prev-next-area a .fa-angle-right {
+    color: var(--muted);
+}
+
+footer.bd-footer-content {
+    padding: 1rem 2rem 1.6rem;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: .9rem;
+}
+
+.bd-footer {
+    border-top: 1px solid var(--rule);
+    background: var(--page);
+}
+
+#pst-back-to-top {
+    padding: .45rem .9rem;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--page);
+    font-size: .88rem;
+    font-stretch: 90%;
+    font-weight: 650;
+}
+
+#pst-back-to-top:hover {
+    background: var(--ink-2);
+    color: var(--page);
+    text-decoration: none;
+}
+
+/* ---------- Search ---------- */
+.bd-search {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--plate);
+    box-shadow: var(--shadow);
+}
+
+.bd-search:focus-within {
+    border-color: var(--ink);
+    box-shadow: var(--shadow);
+}
+
+.bd-search .search-button__kbd-shortcut {
+    color: var(--muted);
+}
+
+.bd-search-container ul.search li {
+    border-top: 1px solid var(--rule-soft);
+}
+
+.bd-search-container ul.search li > a {
+    font-stretch: 88%;
+    font-weight: 700;
+}
+
+.bd-article span.highlighted,
+.bd-search-container span.highlighted {
+    padding: 0 .1em;
+    border-radius: 2px;
+    background: var(--gold-soft);
+    color: var(--ink);
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 768px) {
+    .bd-article-container h1 {
+        font-size: 2.3rem;
+    }
+
+    footer.bd-footer-content {
+        padding: 1rem 1rem 1.4rem;
+    }
+
+    .prev-next-footer {
+        padding: 0 1rem 1.5rem;
+    }
+}
+
+/* ---------- Motion and print ---------- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition: none !important;
+    }
+}
+
+/* On paper the code is dark type on white. */
+@media print {
+    body,
+    .bd-main {
+        background: #fff;
+        box-shadow: none;
+    }
+
+    html[data-theme] .bd-content div.highlight,
+    html[data-theme] .bd-content .highlight pre,
+    html[data-theme] .bd-content pre.literal-block {
+        border-color: #bbb;
+        background: #fff;
+        color: #000;
+    }
+
+    html[data-theme] .bd-content .highlight pre span {
+        color: #000 !important;
+    }
+
+    .bd-article-container h2 {
+        border-top-color: #000;
+    }
 }
